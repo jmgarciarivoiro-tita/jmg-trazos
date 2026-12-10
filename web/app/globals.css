@@ -1,0 +1,31 @@
+:root { --bg:#fbfaf7; --card:#fff; --ink:#22313a; --muted:#6b7a83; --accent:#2f7d6d; --warn:#b4632a; --line:#e6e2da; }
+* { box-sizing: border-box; }
+body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+.top { padding:14px 18px; border-bottom:1px solid var(--line); background:var(--card); font-weight:600; }
+.top a { color:var(--ink); text-decoration:none; }
+main { max-width:860px; margin:0 auto; padding:18px; }
+h1 { font-size:1.4rem; margin:.2rem 0 1rem; } h2 { font-size:1.1rem; margin:1.4rem 0 .6rem; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; }
+.grid { display:grid; gap:12px; grid-template-columns: repeat(auto-fill, minmax(240px,1fr)); }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+label { display:block; font-size:.85rem; color:var(--muted); margin:.5rem 0 .2rem; }
+input, select, textarea { width:100%; padding:10px; border:1px solid var(--line); border-radius:10px; font:inherit; background:#fff; }
+textarea { min-height:80px; }
+button, .btn { display:inline-block; padding:10px 14px; border-radius:10px; border:0; background:var(--accent); color:#fff; font:inherit; cursor:pointer; text-decoration:none; }
+button.sec, .btn.sec { background:transparent; color:var(--accent); border:1px solid var(--accent); }
+button:disabled { opacity:.5; }
+.muted { color:var(--muted); font-size:.9rem; }
+.tag { display:inline-block; padding:2px 8px; border-radius:99px; background:#e8f2ef; color:var(--accent); font-size:.8rem; }
+.tag.warn { background:#f8ece3; color:var(--warn); }
+.thumb { width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:10px; background:#eee; }
+.error { color:#b00020; }
+ul.clean { padding-left:1.1rem; margin:.3rem 0; }
+button.google { width:100%; display:flex; gap:10px; align-items:center; justify-content:center; background:#fff; color:#3c4043; border:1px solid #dadce0; font-weight:500; }
+.camara { position:relative; }
+.camara video { width:100%; border-radius:12px; background:#000; display:block; }
+.camara .marco { position:absolute; inset:6% 6% auto 6%; aspect-ratio:1/1.41; max-height:80%; border:2px dashed rgba(255,255,255,.8); border-radius:8px; pointer-events:none; }
+button.disparo { width:64px; height:64px; border-radius:50%; background:#fff; border:5px solid var(--accent); padding:0; }
+.rec { width:12px; height:12px; border-radius:50%; background:#d33; display:inline-block; animation:lat 1s infinite; }
+@keyframes lat { 50% { opacity:.3; } }
+.tabs { display:flex; gap:6px; margin:.4rem 0; }
+.tabs button { flex:1; }
