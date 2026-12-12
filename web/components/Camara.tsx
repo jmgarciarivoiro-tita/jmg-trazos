@@ -1,4 +1,5 @@
 "use client";
+import Icon from "@/components/Icon";
 import { useEffect, useRef, useState } from "react";
 
 // Cámara dentro de la app (getUserMedia). Requiere HTTPS o localhost.
@@ -58,9 +59,9 @@ export default function Camara({ onFoto }: { onFoto: (b: Blob) => void }) {
         </div>
       ) : (
         <div className="row">
-          <button type="button" onClick={encender}>📷 Abrir cámara</button>
-          <label className="btn sec" style={{ margin: 0, color: "var(--accent)" }}>
-            🖼️ Elegir de la galería
+          <button type="button" onClick={encender}><Icon n="camara" /> Abrir cámara</button>
+          <label className="btn sec" style={{ margin: 0 }}>
+            <Icon n="galeria" /> Elegir una de la galería
             <input type="file" accept="image/*" hidden onChange={(e) => {
               const f = e.target.files?.[0];
               if (f) onFoto(f);

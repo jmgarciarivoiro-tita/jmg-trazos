@@ -1,4 +1,5 @@
 "use client";
+import Icon from "@/components/Icon";
 import type { EstadoSituacion as ES, Koppitz } from "@/lib/supabase";
 
 const DIMENSIONES: [keyof ES, string][] = [
@@ -91,7 +92,10 @@ export function KoppitzRef({ k }: { k: Koppitz }) {
       <b>Figura humana · referencia Koppitz ({anios} años)</b>
       <div className="row" style={{ gap: 6, marginTop: 6 }}>
         {k.esperados.map((x) => (
-          <span key={x.codigo} className={`tag ${x.presente ? "" : "warn"}`}>{x.presente ? "✓" : "○"} {x.nombre}</span>
+          <span key={x.codigo} className={`tag ${x.presente ? "ok" : "neu"}`}>
+            <Icon n={x.presente ? "check" : "circulo"} className="ic" /> {x.nombre}
+            <span style={{ position: "absolute", left: -9999 }}>{x.presente ? "(presente)" : "(no aparece)"}</span>
+          </span>
         ))}
       </div>
       {k.excepcionales_presentes.length > 0 && (
