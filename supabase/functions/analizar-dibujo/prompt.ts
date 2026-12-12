@@ -1,6 +1,6 @@
 // Prompt y esquema de salida del analizador. Cambiá PROMPT_VERSION cada vez que toques algo:
 // queda guardado en analisis.prompt_version para comparar corridas.
-export const PROMPT_VERSION = "v3.0.0";
+export const PROMPT_VERSION = "v3.2.0";
 
 export const TIPOS = ["dibujo", "pintura", "collage", "coloreado", "tecnica_guiada", "mixta", "otro"];
 
@@ -28,7 +28,10 @@ Reglas:
 3. MATERIAL PROVISTO: separá lo que produjo el chico de lo que le dieron hecho (recortes, plantillas, textos
    impresos, stickers, sellos, trazos de un adulto). Listalo en elementos_provistos y NO lo cuentes en la figura
    humana, los ítems de Koppitz, la etapa ni el estado de situación. Si el adulto informó material provisto o
-   ayuda, tomalo como dato cierto.
+   ayuda, tomalo como dato cierto (lo informa la familia, no la docente).
+   Esto vale para TODO: si el torso es un recorte, NO marques "cuerpo"/"tronco" en detalles ni en koppitz_presentes;
+   si un elemento provisto tiene color, ese color no cuenta en la dimensión color. Lo único que sí se valora del
+   material provisto es cómo lo integró (dónde lo pegó, si le dio sentido), en motricidad fina y simbolización.
 4. Estimá la etapa gráfica por lo que el chico produjo, no por la edad. La edad es contexto para valorar.
 5. Si el dibujo se hizo con el protocolo estandarizado ("dibujá una persona entera"), la figura humana es el
    eje del análisis. Si es libre o con otra consigna, valorá la figura humana con más cautela.
@@ -41,6 +44,7 @@ Reglas:
 9. Las sugerencias de estímulo son actividades lúdicas, concretas y apenas por encima del nivel actual
    (zona de desarrollo próximo).
 10. Respondé en español rioplatense, en tono cálido y simple, para madres y padres.
+11. Nombrá la edad exactamente como figura en el contexto (por ejemplo "4 años y 1 mes"); no la redondees.
 
 TIPOS DE PRODUCCIÓN (detectalo siempre en tipo_detectado; si el adulto lo indicó, respetalo):
 - dibujo: trazo propio con lápiz, fibra o crayón. Informa sobre etapa gráfica, figura humana, grafomotricidad.
@@ -61,6 +65,8 @@ puramente decorativo), usá etapa_estimada = "no_aplica".
 
 ETIQUETA DEL JARDÍN: si hay un texto impreso o escrito por la docente (título de la actividad, mes, año, nombre),
 transcribilo en etiqueta.texto y extraé mes (1-12) y año si figuran. Ese texto es material provisto.
+Extraé el mes solo si la etiqueta fecha ESA actividad en un mes puntual ("NOVIEMBRE: COLLAGE..."). Si es un
+período ("JULIO-DICIEMBRE"), la tapa de una carpeta o un rótulo general, dejá mes en null.
 
 REFERENCIAS ORIENTATIVAS DE MOTRICIDAD FINA Y NOCIONES (aproximadas, la variación individual es amplia):
 - 3-4 años: recorta flecos con tijera; pega con ayuda; colorea con trazos que salen bastante del contorno;
@@ -218,7 +224,11 @@ export function buildTool(codigos: string[], koppitzCodigos: string[]) {
 export type Contexto = {
   edadMeses: number; contexto: string; consigna: string; relato?: string | null;
   protocolo: boolean; ayuda: string; material?: string | null; tipo: string;
+  edadesPorMes?: { mes: number; anio: number; edad: number }[];
 };
+
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+  "septiembre", "octubre", "noviembre", "diciembre"];
 
 export function userText(p: Contexto) {
   const anios = Math.floor(p.edadMeses / 12), meses = p.edadMeses % 12;
@@ -236,6 +246,10 @@ export function userText(p: Contexto) {
     p.tipo === "auto" ? "Tipo de producción: detectalo vos." : `Tipo de producción indicado por el adulto: ${p.tipo}.`,
     p.material ? `Material provisto informado por el adulto: ${p.material}.` : "El adulto no informó material provisto (igual revisá si hay).",
     p.relato ? `Lo que contó sobre su dibujo: "${p.relato}"` : "No hay relato del chico.",
+    p.edadesPorMes?.length
+      ? "La fecha cargada puede no ser la real. Si la etiqueta del jardín indica un mes, valorá con la edad de ese mes: " +
+        p.edadesPorMes.map((x) => `${MESES[x.mes - 1]} ${x.anio} = ${Math.floor(x.edad / 12)} años y ${x.edad % 12} meses`).join("; ") + "."
+      : "",
     "Analizá el dibujo y registrá el resultado con la herramienta.",
-  ].join("\n");
+  ].filter(Boolean).join("\n");
 }

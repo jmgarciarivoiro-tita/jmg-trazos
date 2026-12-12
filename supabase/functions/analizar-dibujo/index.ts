@@ -37,14 +37,15 @@ function fechaDesdeEtiqueta(fechaCargada: string, mes: number, anio: number | nu
   return `${y}-${String(mes).padStart(2, "0")}-15`;
 }
 
-function comparar(estimada: string, esperadas: Etapa[], rubrica: Etapa[], confianza: number) {
-  if (confianza < 0.4 || esperadas.length === 0) return "indeterminado";
-  const ord = rubrica.find((e) => e.codigo === estimada)?.orden;
-  if (ord === undefined) return "indeterminado";
-  const min = Math.min(...esperadas.map((e) => e.orden));
-  const max = Math.max(...esperadas.map((e) => e.orden));
-  if (ord > max) return "adelantado";
-  if (ord < min) return "por_debajo_del_rango";
+// Compara la edad con el rango de la etapa estimada, con 6 meses de tolerancia hacia arriba:
+// estar unos meses antes del inicio típico de la etapa siguiente es variación normal, no "adelanto".
+const TOLERANCIA_MESES = 6;
+function comparar(estimada: string, edad: number, rubrica: Etapa[], confianza: number) {
+  if (confianza < 0.4) return "indeterminado";
+  const e = rubrica.find((x) => x.codigo === estimada);
+  if (!e) return "indeterminado";
+  if (edad < e.edad_min_meses - TOLERANCIA_MESES) return "adelantado";
+  if (edad > e.edad_max_meses) return "por_debajo_del_rango";
   return "acorde";
 }
 
@@ -99,30 +100,38 @@ Deno.serve(async (req) => {
     }
 
     const tool = buildTool(etapas.map((e) => e.codigo), [...new Set(koppitzItems.map((k) => k.codigo))]);
+    // Si la fecha puede venir de la etiqueta, le pasamos al modelo la edad para cada uno de los últimos 12 meses:
+    // así valora con la edad correcta en una sola llamada (sin re-analizar y sin gastar el doble de tokens).
+    const edadesPorMes = dibujo.fecha_desde_etiqueta
+      ? Array.from({ length: 12 }, (_, i) => {
+        const d = new Date(fechaDibujo + "T00:00:00Z");
+        d.setUTCDate(15);
+        d.setUTCMonth(d.getUTCMonth() - i);
+        const f = d.toISOString().slice(0, 10);
+        return { mes: d.getUTCMonth() + 1, anio: d.getUTCFullYear(), edad: edadMeses(nac, f) };
+      }).filter((x) => x.edad > 0)
+      : undefined;
+
     const correr = (edadMeses: number) => analizar({
       system: systemPrompt(etapas),
       text: userText({
         edadMeses, contexto: dibujo.contexto, consigna: dibujo.consigna, relato,
         protocolo: dibujo.protocolo_estandar, ayuda: dibujo.ayuda_adulto, material: dibujo.material_provisto,
-        tipo: dibujo.tipo_produccion,
+        tipo: dibujo.tipo_produccion, edadesPorMes,
       }),
       imageB64: b64,
       mediaType,
       tool,
     });
-    let { provider, modelo: modeloId, result: r } = await correr(edad);
+    const { provider, modelo: modeloId, result: r } = await correr(edad);
 
-    // Fecha desde la etiqueta del jardín ("NOVIEMBRE: ..."): corrige la fecha y, si cambia la edad, re-analiza.
+    // Fecha desde la etiqueta del jardín ("NOVIEMBRE: ..."): corrige la fecha y la edad guardada.
     if (dibujo.fecha_desde_etiqueta && r.etiqueta?.mes) {
       const nueva = fechaDesdeEtiqueta(fechaDibujo, Number(r.etiqueta.mes), r.etiqueta.anio ? Number(r.etiqueta.anio) : null);
       if (nueva && nueva !== fechaDibujo) {
         fechaDibujo = nueva;
+        edad = edadMeses(nac, fechaDibujo);
         await admin.from("dibujos").update({ fecha_dibujo: fechaDibujo }).eq("id", dibujoId);
-        const nuevaEdad = edadMeses(nac, fechaDibujo);
-        if (nuevaEdad !== edad) {
-          edad = nuevaEdad;
-          ({ provider, modelo: modeloId, result: r } = await correr(edad));
-        }
       }
     }
 
@@ -141,7 +150,7 @@ Deno.serve(async (req) => {
     const esperadas = etapas.filter((e) => edad >= e.edad_min_meses && edad <= e.edad_max_meses);
     const comparacion = dibujo.ayuda_adulto === "mucha" || !r.etapa_estimada
       ? "indeterminado"
-      : comparar(r.etapa_estimada, esperadas, etapas, r.confianza);
+      : comparar(r.etapa_estimada, edad, etapas, r.confianza);
     const koppitz = r.figura_humana?.presente && r.etapa_estimada
       ? evaluarKoppitz(koppitzItems, edad, sexo, r.figura_humana.koppitz_presentes ?? [], dibujo.protocolo_estandar)
       : null;
