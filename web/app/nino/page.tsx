@@ -3,8 +3,9 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import AuthGate from "@/components/AuthGate";
+import { EstadoSituacion, KoppitzRef, ManualidadRef } from "@/components/EstadoSituacion";
 import {
-  COMPARACION_TXT, edadMeses, edadTexto, supabase, type Analisis, type Dibujo, type Nino,
+  COMPARACION_TXT, TIPOS_TXT, edadMeses, edadTexto, supabase, type Analisis, type Dibujo, type EstadoSituacion as ES, type Nino,
 } from "@/lib/supabase";
 
 type Etapa = { codigo: string; nombre: string; orden: number };
@@ -57,13 +58,13 @@ function Detalle() {
 
   if (!nino) return <p className="muted">Cargando…</p>;
 
-  const analizados = dibujos.filter((d) => ultimo(d)).reverse();
+  const analizados = dibujos.filter((d) => ultimo(d)?.etapa_estimada).reverse();
 
   return (
     <>
       <div className="row" style={{ justifyContent: "space-between" }}>
         <h1>{nino.apodo || nino.nombre} <span className="muted">· {edadTexto(edadMeses(nino.fecha_nacimiento))}</span></h1>
-        <Link className="btn" href={`/nino/subir/?id=${id}`}>+ Subir dibujo</Link>
+        <Link className="btn" href={`/nino/subir/?id=${id}`}>+ Subir producción</Link>
       </div>
 
       {editando
@@ -101,8 +102,8 @@ function Detalle() {
         </>
       )}
 
-      <h2>Dibujos</h2>
-      {dibujos.length === 0 && <p className="muted">Todavía no hay dibujos.</p>}
+      <h2>Producciones</h2>
+      {dibujos.length === 0 && <p className="muted">Todavía no hay producciones.</p>}
       <div className="grid">
         {dibujos.map((d) => (
           <TarjetaDibujo key={d.id} d={d} img={urls[d.storage_path]} aud={d.audio_path ? urls[d.audio_path] : undefined}
@@ -118,10 +119,18 @@ function TarjetaDibujo({ d, img, aud, etapas, onChange }: {
 }) {
   const a = ultimo(d);
   const [abierto, setAbierto] = useState(false);
+  const [corrigiendo, setCorrigiendo] = useState(false);
   return (
     <div className="card">
       {img && <img className="thumb" src={img} alt="dibujo" />}
-      <div className="muted" style={{ marginTop: 6 }}>{d.fecha_dibujo} · {d.contexto} · {d.consigna}</div>
+      <div className="muted" style={{ marginTop: 6 }}>
+        {d.fecha_dibujo} · {d.contexto}
+        {(d.tipo_detectado || d.tipo_produccion !== "auto") &&
+          <> · <span className="tag">{TIPOS_TXT[d.tipo_produccion !== "auto" ? d.tipo_produccion : d.tipo_detectado ?? "otro"]}</span></>}
+        {d.protocolo_estandar && " · protocolo"}
+        {d.material_provisto && <> · material provisto</>}
+      </div>
+      {d.etiqueta_texto && <div className="muted" style={{ fontSize: ".8rem" }}>🏷️ {d.etiqueta_texto}</div>}
       {aud && <audio src={aud} controls style={{ width: "100%", marginTop: 6 }} />}
       {d.relato && (
         <p style={{ fontStyle: "italic" }}>
@@ -134,7 +143,7 @@ function TarjetaDibujo({ d, img, aud, etapas, onChange }: {
 
       {a && (
         <>
-          <p><b>{a.etapa_estimada ? etapas[a.etapa_estimada]?.nombre : "—"}</b>{" "}
+          <p><b>{a.etapa_estimada ? etapas[a.etapa_estimada]?.nombre : "Sin etapa gráfica (no aplica a este tipo)"}</b>{" "}
             <span className={`tag ${a.comparacion === "por_debajo_del_rango" ? "warn" : ""}`}>
               {COMPARACION_TXT[a.comparacion ?? "indeterminado"]}
             </span>
@@ -142,12 +151,20 @@ function TarjetaDibujo({ d, img, aud, etapas, onChange }: {
           <p>{a.descripcion}</p>
           {abierto && (
             <>
+              {a.estado_situacion && "resumen" in a.estado_situacion && <EstadoSituacion e={a.estado_situacion as ES} />}
+              {a.koppitz && <KoppitzRef k={a.koppitz} />}
+              <ManualidadRef m={(a.indicadores as { manualidad?: Parameters<typeof ManualidadRef>[0]["m"] }).manualidad} />
+              {Array.isArray((a.indicadores as { elementos_provistos?: string[] }).elementos_provistos) &&
+                ((a.indicadores as { elementos_provistos: string[] }).elementos_provistos.length > 0) && (
+                <p className="muted"><b>No contado (material provisto):</b>{" "}
+                  {(a.indicadores as { elementos_provistos: string[] }).elementos_provistos.join(", ")}</p>
+              )}
               <b>Para estimular</b>
               <ul className="clean">{a.sugerencias.map((s, i) => <li key={i}>{s}</li>)}</ul>
               <details><summary className="muted">Indicadores</summary>
                 <pre style={{ whiteSpace: "pre-wrap", fontSize: 12 }}>{JSON.stringify(a.indicadores, null, 2)}</pre>
               </details>
-              <p className="muted">Confianza {Math.round((a.confianza ?? 0) * 100)}%</p>
+              <p className="muted">Confianza {Math.round((a.confianza ?? 0) * 100)}% · {a.modelo}</p>
             </>
           )}
           <button className="sec" onClick={() => setAbierto(!abierto)}>{abierto ? "Menos" : "Ver más"}</button>
@@ -158,6 +175,9 @@ function TarjetaDibujo({ d, img, aud, etapas, onChange }: {
         await supabase.functions.invoke("analizar-dibujo", { body: { dibujo_id: d.id } });
         onChange();
       }}>Re-analizar</button>
+      {" "}
+      <button className="sec" onClick={() => setCorrigiendo(!corrigiendo)}>Corregir datos</button>
+      {corrigiendo && <CorregirDibujo d={d} onOk={() => { setCorrigiendo(false); onChange(); }} />}
     </div>
   );
 }
@@ -165,10 +185,10 @@ function TarjetaDibujo({ d, img, aud, etapas, onChange }: {
 function EditarNino({ nino, onClose }: { nino: Nino; onClose: () => void }) {
   const [f, setF] = useState({
     nombre: nino.nombre, apodo: nino.apodo ?? "", fecha_nacimiento: nino.fecha_nacimiento,
-    jardin: nino.jardin ?? "", sala: nino.sala ?? "", notas: nino.notas ?? "",
+    jardin: nino.jardin ?? "", sala: nino.sala ?? "", notas: nino.notas ?? "", sexo: nino.sexo ?? "",
   });
   const [error, setError] = useState<string | null>(null);
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
     setF({ ...f, [k]: e.target.value });
 
   return (
@@ -177,6 +197,7 @@ function EditarNino({ nino, onClose }: { nino: Nino; onClose: () => void }) {
       const { error } = await supabase.from("ninos").update({
         nombre: f.nombre, apodo: f.apodo || null, fecha_nacimiento: f.fecha_nacimiento,
         jardin: f.jardin || null, sala: f.sala || null, notas: f.notas || null,
+        sexo: (f.sexo || null) as Nino["sexo"],
       }).eq("id", nino.id);
       if (error) setError(error.message); else onClose();
     }}>
@@ -186,6 +207,10 @@ function EditarNino({ nino, onClose }: { nino: Nino; onClose: () => void }) {
         <div><label>Fecha de nacimiento</label><input type="date" required value={f.fecha_nacimiento} onChange={set("fecha_nacimiento")} /></div>
         <div><label>Jardín / escuela</label><input value={f.jardin} onChange={set("jardin")} /></div>
         <div><label>Sala / grado</label><input value={f.sala} onChange={set("sala")} /></div>
+        <div><label>Sexo (para normas de Koppitz)</label>
+          <select value={f.sexo} onChange={set("sexo")}>
+            <option value="">Prefiero no cargar</option><option value="F">Nena</option><option value="M">Varón</option>
+          </select></div>
       </div>
       <label>Notas</label><textarea value={f.notas} onChange={set("notas")} />
       <div className="row" style={{ marginTop: 12 }}>
@@ -194,5 +219,52 @@ function EditarNino({ nino, onClose }: { nino: Nino; onClose: () => void }) {
       </div>
       {error && <p className="error">{error}</p>}
     </form>
+  );
+}
+
+// Permite corregir el contexto (ayuda, material provisto) y el relato transcripto, y volver a analizar.
+function CorregirDibujo({ d, onOk }: { d: Dibujo; onOk: () => void }) {
+  const [f, setF] = useState({
+    ayuda_adulto: d.ayuda_adulto, material_provisto: d.material_provisto ?? "",
+    relato: d.relato ?? "", protocolo_estandar: d.protocolo_estandar, tipo_produccion: d.tipo_produccion,
+    fecha_dibujo: d.fecha_dibujo,
+  });
+  const [estado, setEstado] = useState<string | null>(null);
+  return (
+    <div className="card" style={{ marginTop: 10 }}>
+      <label>Tipo de producción</label>
+      <select value={f.tipo_produccion} onChange={(e) => setF({ ...f, tipo_produccion: e.target.value })}>
+        {Object.entries(TIPOS_TXT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+      </select>
+      <label>Fecha</label>
+      <input type="date" value={f.fecha_dibujo} onChange={(e) => setF({ ...f, fecha_dibujo: e.target.value })} />
+      <label>Ayuda de un adulto</label>
+      <select value={f.ayuda_adulto} onChange={(e) => setF({ ...f, ayuda_adulto: e.target.value })}>
+        <option value="ninguna">Ninguna</option><option value="parcial">Algo</option>
+        <option value="mucha">Mucha</option><option value="no_se">No sé</option>
+      </select>
+      <label>Material provisto (lo que no hizo ella/él)</label>
+      <input value={f.material_provisto} placeholder="Ej: la remera era un recorte de la seño"
+        onChange={(e) => setF({ ...f, material_provisto: e.target.value })} />
+      <label>Relato</label>
+      <textarea value={f.relato} onChange={(e) => setF({ ...f, relato: e.target.value })} />
+      <label className="row" style={{ color: "inherit" }}>
+        <input type="checkbox" style={{ width: "auto" }} checked={f.protocolo_estandar}
+          onChange={(e) => setF({ ...f, protocolo_estandar: e.target.checked })} />
+        Se hizo con el protocolo estandarizado
+      </label>
+      <button disabled={!!estado} onClick={async () => {
+        setEstado("Guardando…");
+        await supabase.from("dibujos").update({
+          ayuda_adulto: f.ayuda_adulto, material_provisto: f.material_provisto || null,
+          relato: f.relato || null, protocolo_estandar: f.protocolo_estandar,
+          tipo_produccion: f.tipo_produccion, fecha_dibujo: f.fecha_dibujo, fecha_desde_etiqueta: false,
+          relato_origen: f.relato ? (d.relato_origen ?? "texto") : null,
+        }).eq("id", d.id);
+        setEstado("Analizando…");
+        await supabase.functions.invoke("analizar-dibujo", { body: { dibujo_id: d.id } });
+        onOk();
+      }}>{estado ?? "Guardar y re-analizar"}</button>
+    </div>
   );
 }

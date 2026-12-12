@@ -5,7 +5,7 @@ import AuthGate from "@/components/AuthGate";
 import Camara from "@/components/Camara";
 import Grabador, { type Audio } from "@/components/Grabador";
 import { prepararImagen } from "@/lib/imagen";
-import { supabase, type Nino } from "@/lib/supabase";
+import { supabase, TIPOS_TXT, type Nino } from "@/lib/supabase";
 
 export default function SubirPage() {
   return (
@@ -15,62 +15,74 @@ export default function SubirPage() {
   );
 }
 
+type Foto = { blob: Blob; url: string };
+
 function Subir() {
   const id = useSearchParams().get("id") ?? "";
   const router = useRouter();
   const [nino, setNino] = useState<Nino | null>(null);
-  const [foto, setFoto] = useState<Blob | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
+  const [fotos, setFotos] = useState<Foto[]>([]);
   const [modo, setModo] = useState<"audio" | "texto">("audio");
   const [audio, setAudio] = useState<Audio | null>(null);
   const [f, setF] = useState({
-    fecha_dibujo: new Date().toISOString().slice(0, 10), contexto: "casa", consigna: "libre", relato: "",
+    fecha_dibujo: new Date().toISOString().slice(0, 10), contexto: "jardin", consigna: "libre", relato: "",
+    ayuda_adulto: "no_se", material_provisto: "", protocolo_estandar: false,
+    tipo_produccion: "auto", fecha_desde_etiqueta: true,
   });
   const [estado, setEstado] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const varias = fotos.length > 1;
 
   useEffect(() => {
     if (id) supabase.from("ninos").select("*").eq("id", id).single().then(({ data }) => setNino(data as Nino));
   }, [id]);
 
-  function elegirFoto(b: Blob) {
-    setFoto(b);
-    setPreview(URL.createObjectURL(b));
-  }
+  const agregar = (bs: Blob[]) => setFotos((prev) => [...prev, ...bs.map((blob) => ({ blob, url: URL.createObjectURL(blob) }))]);
+  const quitar = (i: number) => setFotos((prev) => prev.filter((_, j) => j !== i));
 
   async function guardar(e: React.FormEvent) {
     e.preventDefault();
-    if (!foto || !nino) return;
+    if (!fotos.length || !nino) return;
     setError(null);
+    const carpeta = `${nino.familia_id}/${nino.id}`;
+    const ids: string[] = [];
     try {
-      const carpeta = `${nino.familia_id}/${nino.id}`;
-      const uid = crypto.randomUUID();
+      for (let i = 0; i < fotos.length; i++) {
+        const uid = crypto.randomUUID();
+        setEstado(`Subiendo ${i + 1} de ${fotos.length}…`);
+        const jpg = await prepararImagen(fotos[i].blob);
+        const path = `${carpeta}/${uid}.jpg`;
+        const up = await supabase.storage.from("dibujos").upload(path, jpg, { contentType: "image/jpeg" });
+        if (up.error) throw up.error;
 
-      setEstado("Preparando foto…");
-      const jpg = await prepararImagen(foto);
-      const path = `${carpeta}/${uid}.jpg`;
-      setEstado("Subiendo foto…");
-      const up = await supabase.storage.from("dibujos").upload(path, jpg, { contentType: "image/jpeg" });
-      if (up.error) throw up.error;
+        // El relato (audio o texto) solo aplica cuando se sube una producción.
+        let audio_path: string | null = null;
+        if (!varias && modo === "audio" && audio) {
+          audio_path = `${carpeta}/${uid}.${audio.ext}`;
+          const ua = await supabase.storage.from("dibujos").upload(audio_path, audio.blob, { contentType: audio.mime });
+          if (ua.error) throw ua.error;
+        }
+        const relatoTexto = !varias && modo === "texto" ? (f.relato || null) : null;
 
-      let audio_path: string | null = null;
-      if (modo === "audio" && audio) {
-        setEstado("Subiendo audio…");
-        audio_path = `${carpeta}/${uid}.${audio.ext}`;
-        const ua = await supabase.storage.from("dibujos").upload(audio_path, audio.blob, { contentType: audio.mime });
-        if (ua.error) throw ua.error;
+        const { data: dib, error: insErr } = await supabase.from("dibujos").insert({
+          nino_id: nino.id, familia_id: nino.familia_id, storage_path: path, audio_path,
+          relato: relatoTexto,
+          relato_origen: relatoTexto ? "texto" : (audio_path ? "audio" : null),
+          fecha_dibujo: f.fecha_dibujo, contexto: f.contexto, consigna: f.consigna,
+          ayuda_adulto: f.ayuda_adulto, material_provisto: f.material_provisto || null,
+          protocolo_estandar: f.protocolo_estandar, tipo_produccion: f.tipo_produccion,
+          fecha_desde_etiqueta: f.fecha_desde_etiqueta,
+        }).select("id").single();
+        if (insErr) throw insErr;
+        ids.push(dib.id);
       }
 
-      const { data: dib, error: insErr } = await supabase.from("dibujos").insert({
-        nino_id: nino.id, familia_id: nino.familia_id, storage_path: path, audio_path,
-        relato: modo === "texto" ? (f.relato || null) : null,
-        relato_origen: modo === "texto" ? (f.relato ? "texto" : null) : (audio ? "audio" : null),
-        fecha_dibujo: f.fecha_dibujo, contexto: f.contexto, consigna: f.consigna,
-      }).select("id").single();
-      if (insErr) throw insErr;
-
-      // El análisis (y la transcripción del audio) corre en segundo plano.
-      supabase.functions.invoke("analizar-dibujo", { body: { dibujo_id: dib.id } });
+      // Análisis de a uno, en segundo plano, para no saturar el límite de la API.
+      (async () => {
+        for (const dibujo_id of ids) {
+          await supabase.functions.invoke("analizar-dibujo", { body: { dibujo_id } });
+        }
+      })();
       router.push(`/nino/?id=${nino.id}`);
     } catch (err) {
       setEstado(null);
@@ -82,35 +94,74 @@ function Subir() {
 
   return (
     <form className="card" onSubmit={guardar}>
-      <h1>Nuevo dibujo de {nino.apodo || nino.nombre}</h1>
+      <h1>Nueva producción de {nino.apodo || nino.nombre}</h1>
 
-      <h2>1. Foto</h2>
-      {preview ? (
-        <>
-          <img className="thumb" src={preview} alt="vista previa" style={{ objectFit: "contain" }} />
-          <button type="button" className="sec" style={{ marginTop: 8 }} onClick={() => { setFoto(null); setPreview(null); }}>
-            Sacar otra
-          </button>
-        </>
-      ) : <Camara onFoto={elegirFoto} />}
-
-      <h2>2. ¿Qué te contó de su dibujo?</h2>
-      <div className="tabs">
-        <button type="button" className={modo === "audio" ? "" : "sec"} onClick={() => setModo("audio")}>🎙️ Audio</button>
-        <button type="button" className={modo === "texto" ? "" : "sec"} onClick={() => setModo("texto")}>✍️ Escribir</button>
+      <div className="card protocolo">
+        <label className="row" style={{ color: "inherit", margin: 0 }}>
+          <input type="checkbox" style={{ width: "auto" }} checked={f.protocolo_estandar}
+            onChange={(e) => setF({ ...f, protocolo_estandar: e.target.checked,
+              consigna: e.target.checked ? "figura_humana" : f.consigna,
+              tipo_produccion: e.target.checked ? "dibujo" : f.tipo_produccion,
+              contexto: e.target.checked ? "casa" : f.contexto,
+              ayuda_adulto: e.target.checked ? "ninguna" : f.ayuda_adulto })} />
+          <b>Dibujo con protocolo estandarizado</b>
+        </label>
+        {f.protocolo_estandar && (
+          <ul className="clean muted">
+            <li>Hoja blanca A4 vertical y lápiz negro (goma permitida). Nada de colores ni modelos a la vista.</li>
+            <li>Consigna, una sola vez: <i>“Dibujá una persona entera, lo mejor que puedas”</i>.</li>
+            <li>Sin ayuda ni sugerencias. Si pregunta, respondé “como vos quieras”.</li>
+            <li>Ideal: cada 2 o 3 meses, en un momento tranquilo.</li>
+          </ul>
+        )}
       </div>
-      {modo === "audio" ? (
-        <>
-          <p className="muted">Grabalo a ella contando su dibujo, o contalo vos. Se transcribe solo.</p>
-          <Grabador onAudio={setAudio} />
-        </>
-      ) : (
-        <textarea placeholder="Ej: “Es mamá y yo en la plaza, y el sol está contento”"
-          value={f.relato} onChange={(e) => setF({ ...f, relato: e.target.value })} />
-      )}
 
-      <h2>3. Datos</h2>
+      <h2>1. Foto{varias ? "s" : ""}</h2>
+      {fotos.length > 0 && (
+        <div className="miniaturas">
+          {fotos.map((x, i) => (
+            <div key={x.url} className="mini">
+              <img src={x.url} alt={`producción ${i + 1}`} />
+              <button type="button" className="sec" onClick={() => quitar(i)} aria-label="Quitar">✕</button>
+            </div>
+          ))}
+        </div>
+      )}
+      {fotos.length === 0 && <Camara onFoto={(b) => agregar([b])} />}
+      <label className="btn sec" style={{ marginTop: 8, color: "var(--accent)" }}>
+        📚 {fotos.length ? "Agregar más de la galería" : "Subir varias de la galería (carpeta del jardín)"}
+        <input type="file" accept="image/*" multiple hidden onChange={(e) => {
+          agregar(Array.from(e.target.files ?? []));
+          e.target.value = "";
+        }} />
+      </label>
+
+      {!varias && (
+        <>
+          <h2>2. ¿Qué te contó de su producción?</h2>
+          <div className="tabs">
+            <button type="button" className={modo === "audio" ? "" : "sec"} onClick={() => setModo("audio")}>🎙️ Audio</button>
+            <button type="button" className={modo === "texto" ? "" : "sec"} onClick={() => setModo("texto")}>✍️ Escribir</button>
+          </div>
+          {modo === "audio" ? (
+            <>
+              <p className="muted">Grabala a ella contando lo que hizo, o contalo vos. Se transcribe solo.</p>
+              <Grabador onAudio={setAudio} />
+            </>
+          ) : (
+            <textarea placeholder="Ej: “Es mamá y yo en la plaza, y el sol está contento”"
+              value={f.relato} onChange={(e) => setF({ ...f, relato: e.target.value })} />
+          )}
+        </>
+      )}
+      {varias && <p className="muted">Con varias fotos no se carga relato. Lo podés agregar después en cada una con “Corregir datos”.</p>}
+
+      <h2>{varias ? "2" : "3"}. Datos {varias && "(se aplican a todas)"}</h2>
       <div className="grid">
+        <div><label>Tipo de producción</label>
+          <select value={f.tipo_produccion} onChange={(e) => setF({ ...f, tipo_produccion: e.target.value })}>
+            {Object.entries(TIPOS_TXT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select></div>
         <div><label>Fecha</label>
           <input type="date" value={f.fecha_dibujo} onChange={(e) => setF({ ...f, fecha_dibujo: e.target.value })} /></div>
         <div><label>Dónde lo hizo</label>
@@ -123,12 +174,32 @@ function Subir() {
             <option value="figura_humana">Dibujar una persona</option>
             <option value="familia">Dibujar a la familia</option>
             <option value="copia_formas">Copiar formas</option>
-            <option value="otro">Otra</option>
+            <option value="otro">Otra (actividad del jardín)</option>
           </select></div>
       </div>
+      <label className="row" style={{ color: "inherit" }}>
+        <input type="checkbox" style={{ width: "auto" }} checked={f.fecha_desde_etiqueta}
+          onChange={(e) => setF({ ...f, fecha_desde_etiqueta: e.target.checked })} />
+        Si tiene etiqueta del jardín con el mes (ej. “NOVIEMBRE: …”), usar esa fecha
+      </label>
+
+      <h2>{varias ? "3" : "4"}. ¿Cómo lo hizo?</h2>
+      <div className="grid">
+        <div><label>Ayuda de un adulto</label>
+          <select value={f.ayuda_adulto} onChange={(e) => setF({ ...f, ayuda_adulto: e.target.value })}>
+            <option value="ninguna">Ninguna</option><option value="parcial">Algo</option>
+            <option value="mucha">Mucha</option><option value="no_se">No sé (lo hizo en el jardín)</option>
+          </select></div>
+        <div><label>Material provisto</label>
+          <input value={f.material_provisto} placeholder="Ej: formas precortadas por la seño"
+            onChange={(e) => setF({ ...f, material_provisto: e.target.value })} /></div>
+      </div>
+      <p className="muted">Lo que no hizo ella/él (láminas, recortes, plantillas, letras impresas) no se cuenta en el análisis.</p>
 
       <div style={{ marginTop: 16 }}>
-        <button disabled={!foto || !!estado}>{estado ?? "Guardar y analizar"}</button>
+        <button disabled={!fotos.length || !!estado}>
+          {estado ?? (varias ? `Guardar y analizar ${fotos.length} producciones` : "Guardar y analizar")}
+        </button>
       </div>
       {error && <p className="error">{error}</p>}
     </form>
