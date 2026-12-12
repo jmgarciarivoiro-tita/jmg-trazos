@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import AuthGate from "@/components/AuthGate";
+import NinoTabs from "@/components/NinoTabs";
 import { EstadoSituacion, KoppitzRef, ManualidadRef } from "@/components/EstadoSituacion";
 import {
   COMPARACION_TXT, TIPOS_TXT, edadMeses, edadTexto, supabase, type Analisis, type Dibujo, type EstadoSituacion as ES, type Nino,
@@ -88,6 +89,8 @@ function Detalle() {
         </div>
       </div>
 
+      <NinoTabs id={id} activo="producciones" />
+
       {editando
         ? <div className="card" style={{ marginBottom: 16 }}><EditarNino nino={nino} onClose={() => { setEditando(false); cargar(); }} /></div>
         : (
@@ -101,32 +104,6 @@ function Detalle() {
             }}><Icon n={nino.activo ? "baja" : "recargar"} /> {nino.activo ? "Dar de baja" : "Reactivar"}</button>
           </div>
         )}
-
-      {analizados.length > 0 && (
-        <div className="card" style={{ marginBottom: 16 }}>
-          <h2><Icon n="grafico" /> Evolución</h2>
-          <div className="evo">
-            {analizados.map((d) => {
-              const a = ultimo(d)!;
-              const et = a.etapa_estimada ? etapas[a.etapa_estimada] : undefined;
-              return (
-                <div key={d.id} className="evo-fila">
-                  <span className="muted chico">{d.fecha_dibujo}</span>
-                  <span className="chico">{edadTexto(a.edad_meses)}</span>
-                  <span className="row" style={{ gap: 8 }}>
-                    <span className="escalon" aria-hidden="true">
-                      {[1, 2, 3, 4, 5, 6, 7].map((i) => <span key={i} className={i <= (et?.orden ?? 0) ? "on" : ""} />)}
-                    </span>
-                    {et?.nombre ?? "—"}
-                  </span>
-                  {a.puntaje_figura != null ? <span className="tag">Figura: {a.puntaje_figura} detalles</span> : <span />}
-                </div>
-              );
-            })}
-          </div>
-          <p className="muted chico">Mirá la tendencia de varios meses, no una producción aislada.</p>
-        </div>
-      )}
 
       <h2 style={{ marginTop: 8 }}>Producciones</h2>
       {dibujos.length === 0 && <p className="muted">Todavía no hay producciones.</p>}

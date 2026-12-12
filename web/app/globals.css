@@ -251,3 +251,47 @@ button.google { width: 100%; background: var(--superficie); color: var(--texto);
   *, *::before, *::after { animation: none !important; transition: none !important; }
   a.card:hover, .card.hover:hover, button:hover, .btn:hover { transform: none; }
 }
+
+/* ── Pestañas de la ficha ──────────────────────────────────────── */
+.pestanas { display: flex; gap: 6px; overflow-x: auto; padding: 4px; margin: 0 0 16px; background: var(--vidrio); border: 1px solid var(--borde); border-radius: 999px; -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+.pestanas a { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; min-height: 40px; padding: 8px 16px; border-radius: 999px; text-decoration: none; font-weight: 600; color: var(--suave); }
+.pestanas a:hover { color: var(--texto); background: var(--superficie-2); }
+.pestanas a.activa { background: var(--acento); color: var(--acento-texto); }
+
+/* Segmentado (estado de hitos, bienestar) */
+.seg { display: inline-flex; gap: 2px; padding: 3px; background: var(--superficie-2); border: 1px solid var(--borde); border-radius: 999px; flex-wrap: wrap; }
+.seg button { min-height: 34px; padding: 4px 12px; font-size: .82rem; background: transparent; color: var(--suave); border: 0; }
+.seg button:hover { box-shadow: none; transform: none; color: var(--texto); }
+.seg button.on { background: var(--superficie); color: var(--texto); box-shadow: var(--sombra-baja); }
+.seg button.on.ok { background: var(--ok-bg); color: var(--ok-tx); }
+.seg button.on.warn { background: var(--warn-bg); color: var(--warn-tx); }
+.seg button.on.err { background: var(--err-bg); color: var(--err-tx); }
+
+.hito { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--borde); }
+.hito:last-child { border-bottom: 0; }
+@media (max-width: 720px) { .hito { grid-template-columns: 1fr; } }
+
+/* Señales del informe */
+.senal { border-radius: 16px; padding: 14px 16px; border: 1px solid var(--borde); background: var(--superficie-2); }
+.senal.consultar { background: var(--err-bg); border-color: transparent; }
+.senal.acompanar { background: var(--warn-bg); border-color: transparent; }
+.senal.estimular { background: var(--info-bg); border-color: transparent; }
+.senal.consultar h3, .senal.consultar p { color: var(--err-tx); }
+.senal.acompanar h3, .senal.acompanar p { color: var(--warn-tx); }
+.senal.estimular h3, .senal.estimular p { color: var(--info-tx); }
+.nivel-grande { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; font-weight: 700; font-family: var(--f-titulo); }
+
+/* Gráfico de evolución */
+.chart { width: 100%; height: auto; display: block; }
+.chart .banda { fill: var(--marca-suave); }
+.chart .eje { stroke: var(--borde); }
+.chart .txt { fill: var(--suave); font-size: 11px; font-family: var(--f-texto); }
+.chart .punto { fill: var(--marca); stroke: var(--superficie); stroke-width: 2; }
+.chart .punto.proto { fill: var(--acento); }
+.chart .linea { fill: none; stroke: var(--marca); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; opacity: .55; }
+.leyenda { display: flex; gap: 16px; flex-wrap: wrap; font-size: .82rem; color: var(--suave); }
+.leyenda i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+table.tabla { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.tabla th, .tabla td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--borde); }
+.tabla th { color: var(--suave); font-weight: 600; font-size: .8rem; }
+.scroll-x { overflow-x: auto; }
