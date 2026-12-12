@@ -97,7 +97,7 @@ img { max-width: 100%; }
 }
 .marca-logo { display: inline-flex; align-items: center; gap: 10px; font-family: var(--f-titulo); font-weight: 800; font-size: 1.15rem; text-decoration: none; letter-spacing: -0.02em; }
 .marca-logo .punto { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--acento); color: var(--acento-texto); }
-main { max-width: 1080px; margin: 0 auto; padding: 24px 20px 64px; }
+main { width: 100%; max-width: none; margin: 0; padding: 24px clamp(16px, 3vw, 48px) 64px; }
 
 /* ── Bento ─────────────────────────────────────────────────────── */
 .bento { display: grid; gap: 16px; grid-template-columns: 1fr; margin-bottom: 16px; }
@@ -106,6 +106,10 @@ main { max-width: 1080px; margin: 0 auto; padding: 24px 20px 64px; }
   .bento.tres { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .span-2 { grid-column: span 2; }
   .bento.tres .span-3 { grid-column: span 3; }
+}
+@media (min-width: 1400px) {
+  .bento.tres { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .bento.tres .span-2 { grid-column: span 3; }
 }
 .card, .superficie {
   background: var(--superficie);
@@ -120,7 +124,13 @@ a.card { text-decoration: none; display: block; }
 a.card:hover, .card.hover:hover { box-shadow: var(--sombra); transform: translateY(-2px); }
 .destacada { background: var(--acento); color: var(--acento-texto); border-color: transparent; }
 .destacada .muted { color: var(--acento-texto); opacity: .82; }
-.grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); align-items: start; }
+/* Una producción con el análisis abierto ocupa todo el ancho y reparte sus bloques en columnas. */
+@media (min-width: 900px) {
+  .prod.abierto { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 20px; align-items: start; }
+  .prod.abierto .thumb { position: sticky; top: 84px; aspect-ratio: auto; max-height: 75vh; object-fit: contain; }
+  .prod.abierto .dims { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+}
 .grid.forms { gap: 12px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .entre { justify-content: space-between; }
