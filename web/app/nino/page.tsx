@@ -147,7 +147,7 @@ function TarjetaDibujo({ d, img, aud, etapas, onChange }: {
   const [abierto, setAbierto] = useState(false);
   const [corrigiendo, setCorrigiendo] = useState(false);
   return (
-    <div className="card prod">
+    <div className={`card prod${abierto ? " abierto" : ""}`}>
       {img && <img className="thumb" src={img} alt={`Producción del ${d.fecha_dibujo}`} />}
       <div className="cuerpo">
       <div className="row" style={{ gap: 6, marginTop: 4 }}>
