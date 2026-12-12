@@ -34,8 +34,9 @@ export default function Login() {
   }
 
   return (
-    <div className="card" style={{ maxWidth: 420, margin: "40px auto" }}>
+    <div className="login-wrap"><div className="card" style={{ width: "100%", maxWidth: 420 }}>
       <h1>Ingresar</h1>
+      <p className="muted">Seguimiento del desarrollo gráfico de tus hijos.</p>
       <button onClick={google} className="google">
         <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
           <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/>
@@ -46,17 +47,17 @@ export default function Login() {
         Continuar con Google
       </button>
 
-      <p className="muted" style={{ textAlign: "center", margin: "16px 0" }}>o con un link por email</p>
+      <div className="separador">o con un link por email</div>
 
       {enviado ? (
         <p>Te mandamos un link a <b>{email}</b>. Abrilo desde este mismo dispositivo.</p>
       ) : (
         <form onSubmit={enviarLink}>
           <input type="email" required placeholder="tu@email.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <div style={{ marginTop: 10 }}><button className="sec">Enviar link</button></div>
+          <div style={{ marginTop: 10 }}><button className="sec" style={{ width: "100%" }}>Enviar link</button></div>
         </form>
       )}
       {error && <p className="error">{error}</p>}
-    </div>
+    </div></div>
   );
 }

@@ -1,4 +1,6 @@
 "use client";
+import Icon from "@/components/Icon";
+import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import AuthGate from "@/components/AuthGate";
@@ -77,10 +79,12 @@ function Subir() {
         ids.push(dib.id);
       }
 
-      // Análisis de a uno, en segundo plano, para no saturar el límite de la API.
+      // Análisis de a uno, en segundo plano. El plan gratuito de Groq admite ~1 análisis por minuto,
+      // así que dejamos 60 s entre cada uno (la función además reintenta si igual choca con el límite).
       (async () => {
-        for (const dibujo_id of ids) {
-          await supabase.functions.invoke("analizar-dibujo", { body: { dibujo_id } });
+        for (let i = 0; i < ids.length; i++) {
+          if (i > 0) await new Promise((ok) => setTimeout(ok, 60_000));
+          await supabase.functions.invoke("analizar-dibujo", { body: { dibujo_id: ids[i] } });
         }
       })();
       router.push(`/nino/?id=${nino.id}`);
@@ -93,12 +97,15 @@ function Subir() {
   if (!nino) return <p className="muted">Cargando…</p>;
 
   return (
-    <form className="card" onSubmit={guardar}>
-      <h1>Nueva producción de {nino.apodo || nino.nombre}</h1>
+    <form onSubmit={guardar}>
+      <Link href={`/nino/?id=${nino.id}`} className="muted row" style={{ gap: 4, textDecoration: "none", marginBottom: 12 }}>
+        <Icon n="flecha" /> Volver a {nino.apodo || nino.nombre}
+      </Link>
+      <h1 style={{ marginBottom: 16 }}>Nueva producción</h1>
 
-      <div className="card protocolo">
-        <label className="row" style={{ color: "inherit", margin: 0 }}>
-          <input type="checkbox" style={{ width: "auto" }} checked={f.protocolo_estandar}
+      <div className="card protocolo" style={{ marginBottom: 16 }}>
+        <label className="check" style={{ margin: 0 }}>
+          <input type="checkbox" checked={f.protocolo_estandar}
             onChange={(e) => setF({ ...f, protocolo_estandar: e.target.checked,
               consigna: e.target.checked ? "figura_humana" : f.consigna,
               tipo_produccion: e.target.checked ? "dibujo" : f.tipo_produccion,
@@ -116,32 +123,36 @@ function Subir() {
         )}
       </div>
 
-      <h2>1. Foto{varias ? "s" : ""}</h2>
+      <div className="bento">
+      <div className="card span-2">
+      <h2><span className="paso">1</span>Foto{varias ? "s" : ""}</h2>
       {fotos.length > 0 && (
         <div className="miniaturas">
           {fotos.map((x, i) => (
             <div key={x.url} className="mini">
               <img src={x.url} alt={`producción ${i + 1}`} />
-              <button type="button" className="sec" onClick={() => quitar(i)} aria-label="Quitar">✕</button>
+              <button type="button" className="sec" onClick={() => quitar(i)} aria-label={`Quitar foto ${i + 1}`}><Icon n="cerrar" /></button>
             </div>
           ))}
         </div>
       )}
       {fotos.length === 0 && <Camara onFoto={(b) => agregar([b])} />}
-      <label className="btn sec" style={{ marginTop: 8, color: "var(--accent)" }}>
-        📚 {fotos.length ? "Agregar más de la galería" : "Subir varias de la galería (carpeta del jardín)"}
+      <label className="btn sec" style={{ marginTop: 10 }}>
+        <Icon n="carpeta" /> {fotos.length ? "Agregar más de la galería" : "Subir varias (carpeta del jardín)"}
         <input type="file" accept="image/*" multiple hidden onChange={(e) => {
           agregar(Array.from(e.target.files ?? []));
           e.target.value = "";
         }} />
       </label>
 
+      </div>
+
       {!varias && (
-        <>
-          <h2>2. ¿Qué te contó de su producción?</h2>
-          <div className="tabs">
-            <button type="button" className={modo === "audio" ? "" : "sec"} onClick={() => setModo("audio")}>🎙️ Audio</button>
-            <button type="button" className={modo === "texto" ? "" : "sec"} onClick={() => setModo("texto")}>✍️ Escribir</button>
+        <div className="card span-2">
+          <h2><span className="paso">2</span>¿Qué te contó de su producción?</h2>
+          <div className="tabs" role="tablist">
+            <button type="button" role="tab" aria-selected={modo === "audio"} className={modo === "audio" ? "activo" : ""} onClick={() => setModo("audio")}><Icon n="mic" /> Audio</button>
+            <button type="button" role="tab" aria-selected={modo === "texto"} className={modo === "texto" ? "activo" : ""} onClick={() => setModo("texto")}><Icon n="texto" /> Escribir</button>
           </div>
           {modo === "audio" ? (
             <>
@@ -152,12 +163,14 @@ function Subir() {
             <textarea placeholder="Ej: “Es mamá y yo en la plaza, y el sol está contento”"
               value={f.relato} onChange={(e) => setF({ ...f, relato: e.target.value })} />
           )}
-        </>
+        </div>
       )}
-      {varias && <p className="muted">Con varias fotos no se carga relato. Lo podés agregar después en cada una con “Corregir datos”.</p>}
+      {varias && <p className="muted span-2">Con varias fotos no se carga relato. Lo podés agregar después en cada una con “Corregir datos”.
+        Se analizan de a una por minuto: dejá la app abierta hasta que terminen.</p>}
 
-      <h2>{varias ? "2" : "3"}. Datos {varias && "(se aplican a todas)"}</h2>
-      <div className="grid">
+      <div className="card">
+      <h2><span className="paso">{varias ? "2" : "3"}</span>Datos {varias && <span className="muted chico">(se aplican a todas)</span>}</h2>
+      <div className="grid forms">
         <div><label>Tipo de producción</label>
           <select value={f.tipo_produccion} onChange={(e) => setF({ ...f, tipo_produccion: e.target.value })}>
             {Object.entries(TIPOS_TXT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -177,14 +190,17 @@ function Subir() {
             <option value="otro">Otra (actividad del jardín)</option>
           </select></div>
       </div>
-      <label className="row" style={{ color: "inherit" }}>
-        <input type="checkbox" style={{ width: "auto" }} checked={f.fecha_desde_etiqueta}
+      <label className="check">
+        <input type="checkbox" checked={f.fecha_desde_etiqueta}
           onChange={(e) => setF({ ...f, fecha_desde_etiqueta: e.target.checked })} />
         Si tiene etiqueta del jardín con el mes (ej. “NOVIEMBRE: …”), usar esa fecha
       </label>
 
-      <h2>{varias ? "3" : "4"}. ¿Cómo lo hizo?</h2>
-      <div className="grid">
+      </div>
+
+      <div className="card">
+      <h2><span className="paso">{varias ? "3" : "4"}</span>¿Cómo lo hizo?</h2>
+      <div className="grid forms">
         <div><label>Ayuda de un adulto</label>
           <select value={f.ayuda_adulto} onChange={(e) => setF({ ...f, ayuda_adulto: e.target.value })}>
             <option value="ninguna">Ninguna</option><option value="parcial">Algo</option>
@@ -195,8 +211,11 @@ function Subir() {
             onChange={(e) => setF({ ...f, material_provisto: e.target.value })} /></div>
       </div>
       <p className="muted">Lo que no hizo ella/él (láminas, recortes, plantillas, letras impresas) no se cuenta en el análisis.</p>
+      </div>
+      </div>
 
-      <div style={{ marginTop: 16 }}>
+      <div className="card destacada row entre">
+        <span>{fotos.length ? `${fotos.length} ${fotos.length === 1 ? "producción lista" : "producciones listas"} para analizar` : "Agregá al menos una foto"}</span>
         <button disabled={!fotos.length || !!estado}>
           {estado ?? (varias ? `Guardar y analizar ${fotos.length} producciones` : "Guardar y analizar")}
         </button>

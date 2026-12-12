@@ -1,4 +1,5 @@
 "use client";
+import Icon from "@/components/Icon";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import AuthGate from "@/components/AuthGate";
@@ -34,26 +35,51 @@ function Ninos() {
 
   return (
     <>
-      <h1>{familia.nombre}</h1>
-      <div className="grid">
+      <div className="bento tres">
+        <div className="card destacada span-2">
+          <p className="muted chico" style={{ margin: 0 }}>Familia</p>
+          <h1>{familia.nombre}</h1>
+          <p className="muted">Seguí el desarrollo gráfico con sus dibujos, pinturas y trabajos del jardín.
+            Lo que importa es la tendencia de varios meses, no una producción aislada.</p>
+        </div>
+        <div className="card">
+          <div className="cifra">{ninos.filter((n) => n.activo).length}</div>
+          <div className="cifra-et">{ninos.filter((n) => n.activo).length === 1 ? "niño/a activo" : "niños/as activos"}</div>
+        </div>
+      </div>
+
+      <div className="grid" style={{ marginBottom: 12 }}>
         {lista.map((n) => (
-          <Link key={n.id} href={`/nino/?id=${n.id}`} className="card" style={{ color: "inherit", textDecoration: "none" }}>
-            <b>{n.apodo || n.nombre}</b> {!n.activo && <span className="tag warn">baja</span>}
-            <div className="muted">{edadTexto(edadMeses(n.fecha_nacimiento))}</div>
-            {(n.jardin || n.sala) && <div className="muted">{[n.jardin, n.sala].filter(Boolean).join(" · ")}</div>}
+          <Link key={n.id} href={`/nino/?id=${n.id}`} className="card">
+            <div className="row entre">
+              <div className="row">
+                <span className="paso" style={{ width: 40, height: 40, fontSize: "1rem" }}>{(n.apodo || n.nombre).slice(0, 1).toUpperCase()}</span>
+                <div>
+                  <h3>{n.apodo || n.nombre}</h3>
+                  <div className="muted">{edadTexto(edadMeses(n.fecha_nacimiento))}</div>
+                </div>
+              </div>
+              {!n.activo && <span className="tag warn">Dado de baja</span>}
+            </div>
+            {(n.jardin || n.sala) && <p className="muted chico" style={{ marginTop: 10 }}>{[n.jardin, n.sala].filter(Boolean).join(" · ")}</p>}
           </Link>
         ))}
       </div>
-      <label className="row" style={{ color: "inherit" }}>
-        <input type="checkbox" style={{ width: "auto" }} checked={verBajas} onChange={(e) => setVerBajas(e.target.checked)} />
+      <label className="check" style={{ marginBottom: 16 }}>
+        <input type="checkbox" checked={verBajas} onChange={(e) => setVerBajas(e.target.checked)} />
         Mostrar dados de baja
       </label>
 
-      <h2>Alta de niño/a</h2>
-      <AltaNino familiaId={familia.id} onOk={cargar} onError={setError} />
-
-      <h2>Sumar a otro adulto</h2>
-      <Invitar familiaId={familia.id} />
+      <div className="bento">
+        <div className="card span-2">
+          <h2><Icon n="mas" /> Alta de niño/a</h2>
+          <AltaNino familiaId={familia.id} onOk={cargar} onError={setError} />
+        </div>
+        <div className="card span-2">
+          <h2><Icon n="usuario" /> Sumar a otro adulto</h2>
+          <Invitar familiaId={familia.id} />
+        </div>
+      </div>
       {error && <p className="error">{error}</p>}
     </>
   );
@@ -63,7 +89,7 @@ function CrearFamilia({ onOk }: { onOk: () => void }) {
   const [nombre, setNombre] = useState("Familia García");
   const [error, setError] = useState<string | null>(null);
   return (
-    <div className="card">
+    <div className="card" style={{ maxWidth: 520, margin: "40px auto" }}>
       <h1>Primer paso: crear tu familia</h1>
       <label>Nombre</label>
       <input value={nombre} onChange={(e) => setNombre(e.target.value)} />
@@ -94,8 +120,8 @@ function AltaNino({ familiaId, onOk, onError }: { familiaId: string; onOk: () =>
   }
 
   return (
-    <form className="card" onSubmit={guardar}>
-      <div className="grid">
+    <form onSubmit={guardar}>
+      <div className="grid forms">
         <div><label>Nombre *</label><input required value={f.nombre} onChange={set("nombre")} /></div>
         <div><label>Apodo</label><input value={f.apodo} onChange={set("apodo")} /></div>
         <div><label>Fecha de nacimiento *</label><input type="date" required value={f.fecha_nacimiento} onChange={set("fecha_nacimiento")} /></div>
@@ -115,7 +141,7 @@ function Invitar({ familiaId }: { familiaId: string }) {
   const [email, setEmail] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   return (
-    <div className="card">
+    <div>
       <p className="muted">La otra persona tiene que haber ingresado una vez a la app con su email.</p>
       <div className="row">
         <input type="email" placeholder="email" value={email} onChange={(e) => setEmail(e.target.value)} style={{ flex: 1 }} />
