@@ -29,3 +29,16 @@ button.disparo { width:64px; height:64px; border-radius:50%; background:#fff; bo
 @keyframes lat { 50% { opacity:.3; } }
 .tabs { display:flex; gap:6px; margin:.4rem 0; }
 .tabs button { flex:1; }
+.estado { border-top:1px solid var(--line); margin-top:10px; padding-top:10px; }
+.dims { display:grid; gap:10px; grid-template-columns:1fr; margin:8px 0 10px; }
+.dim p { margin:.25rem 0 0; font-size:.85rem; }
+.nivel { font-size:.75rem; padding:1px 8px; border-radius:99px; background:#eee; color:#555; white-space:nowrap; }
+.nivel.n1 { background:#f8ece3; color:#b4632a; } .nivel.n2 { background:#fbf3d9; color:#8a6d0b; }
+.nivel.n3 { background:#e8f2ef; color:#2f7d6d; } .nivel.n4 { background:#e3edf9; color:#2c5d9a; }
+.barra { display:flex; gap:3px; margin-top:4px; } .barra span { flex:1; height:5px; border-radius:3px; background:var(--line); }
+.barra span.on.n1 { background:#d99a6c; } .barra span.on.n2 { background:#e0c45a; }
+.barra span.on.n3 { background:#5fae9c; } .barra span.on.n4 { background:#6d9bd6; }
+.protocolo { background:#f4f8f6; }
+.miniaturas { display:grid; grid-template-columns:repeat(auto-fill,minmax(90px,1fr)); gap:8px; }
+.mini { position:relative; } .mini img { width:100%; aspect-ratio:3/4; object-fit:cover; border-radius:8px; display:block; }
+.mini button { position:absolute; top:4px; right:4px; padding:2px 7px; background:#fff; font-size:.8rem; }
