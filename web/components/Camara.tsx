@@ -62,7 +62,7 @@ export default function Camara({ onFoto }: { onFoto: (b: Blob) => void }) {
           <button type="button" onClick={encender}><Icon n="camara" /> Abrir cámara</button>
           <label className="btn sec" style={{ margin: 0 }}>
             <Icon n="galeria" /> Elegir una de la galería
-            <input type="file" accept="image/*" hidden onChange={(e) => {
+            <input type="file" accept="image/*,.heic,.heif" hidden onChange={(e) => {
               const f = e.target.files?.[0];
               if (f) onFoto(f);
             }} />

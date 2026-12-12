@@ -49,10 +49,19 @@ function Subir() {
     const carpeta = `${nino.familia_id}/${nino.id}`;
     const ids: string[] = [];
     try {
+      // Primero se preparan todas: si alguna no se puede leer, se avisa antes de subir nada.
+      const jpgs: Blob[] = [];
+      for (let i = 0; i < fotos.length; i++) {
+        setEstado(`Preparando ${i + 1} de ${fotos.length}…`);
+        try { jpgs.push(await prepararImagen(fotos[i].blob)); }
+        catch (err) {
+          throw new Error(`${fotos.length > 1 ? `Foto ${i + 1}: ` : ""}${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
       for (let i = 0; i < fotos.length; i++) {
         const uid = crypto.randomUUID();
         setEstado(`Subiendo ${i + 1} de ${fotos.length}…`);
-        const jpg = await prepararImagen(fotos[i].blob);
+        const jpg = jpgs[i];
         const path = `${carpeta}/${uid}.jpg`;
         const up = await supabase.storage.from("dibujos").upload(path, jpg, { contentType: "image/jpeg" });
         if (up.error) throw up.error;
@@ -130,7 +139,9 @@ function Subir() {
         <div className="miniaturas">
           {fotos.map((x, i) => (
             <div key={x.url} className="mini">
-              <img src={x.url} alt={`producción ${i + 1}`} />
+              <img src={x.url} alt={`producción ${i + 1}`}
+                onError={(e) => { (e.currentTarget as HTMLImageElement).style.visibility = "hidden"; }} />
+              <span className="mini-txt">Foto {i + 1}</span>
               <button type="button" className="sec" onClick={() => quitar(i)} aria-label={`Quitar foto ${i + 1}`}><Icon n="cerrar" /></button>
             </div>
           ))}
@@ -139,7 +150,7 @@ function Subir() {
       {fotos.length === 0 && <Camara onFoto={(b) => agregar([b])} />}
       <label className="btn sec" style={{ marginTop: 10 }}>
         <Icon n="carpeta" /> {fotos.length ? "Agregar más de la galería" : "Subir varias (carpeta del jardín)"}
-        <input type="file" accept="image/*" multiple hidden onChange={(e) => {
+        <input type="file" accept="image/*,.heic,.heif" multiple hidden onChange={(e) => {
           agregar(Array.from(e.target.files ?? []));
           e.target.value = "";
         }} />
