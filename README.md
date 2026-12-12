@@ -84,6 +84,38 @@ La app es un export estático de Next.js (`output: "export"`). Las rutas usan qu
 2. Si Magali ya entró una vez con su email, sumarla desde "Sumar a otro adulto".
 3. Dar de alta al primer niño o niña y subir un dibujo con su relato.
 
+
+## Seguimiento integral (v4)
+
+La ficha tiene cinco pestañas: **Producciones**, **Evolución**, **Hitos**, **Salud y bienestar** e **Informes**.
+
+| Fuente | Qué aporta | Base |
+|---|---|---|
+| Producciones | Etapa gráfica, 8 dimensiones, Koppitz, manualidades | Lowenfeld, Luquet, Goodenough-Harris, Koppitz, Beery VMI, Ferreiro-Teberosky |
+| Hitos | 44 conductas a los 3, 4 y 5 años en 4 dominios | CDC *Learn the Signs. Act Early.* (2022): el 75 % o más las logra a esa edad |
+| Salud | Controles, visión, audición, crecimiento (percentiles del pediatra) | Contexto para leer las producciones |
+| Bienestar | Sueño, juego, ánimo, novedades | Contexto, no diagnóstico |
+| Evaluaciones externas | Informes del jardín, profesionales, cuestionarios oficiales | Resumen con palabras de la familia |
+
+**Informes por período** (función `generar-informe`): semestre en curso o un rango a elección. Las señales salen de
+`supabase/functions/generar-informe/reglas.ts`, con reglas fijas y versionadas (`r1.0`); el modelo de IA solo redacta el resumen, el plan y las preguntas para la pediatra.
+
+| Regla | Dispara | Nivel |
+|---|---|---|
+| R1 | Pérdida de habilidades en los últimos 12 meses | Consultar |
+| R2 | Hito de su edad marcado "Todavía no" | Consultar |
+| R2b | Hito "A veces" más de 6 meses después de su edad | Acompañar |
+| R3 | ≥3 producciones por debajo del rango en ≥2 meses (consultar si se repite en el período anterior) | Acompañar / Consultar |
+| R4 | Mediana de etapa 2 escalones por debajo del período anterior | Consultar |
+| R5 | Una dimensión en "inicial" en ≥3 producciones de ≥2 meses | Estimular |
+| R6 | Sin figura humana en el protocolo desde los 5 años | Acompañar |
+| R7 | Controles con tratamiento o derivación; sin control de visión o audición (3 a 7 años) | Informativo |
+| R8 | ≥50 % de registros con ánimo difícil o mal sueño (mínimo 4) | Acompañar |
+| R9 | Más de 90 días sin dibujo con protocolo | Informativo |
+
+Collages, láminas y técnicas guiadas no cuentan para la etapa. Prematurez: edad corregida hasta los 24 meses.
+Desde los 11 o 12 años el dibujo deja de reflejar maduración: las etapas `pseudonaturalista` y `expresion_adolescente` se registran como portfolio.
+
 ## Modelo de datos
 
 - `familias`, `familia_miembros`: acceso compartido entre adultos.
