@@ -6,8 +6,6 @@ import { supabase } from "@/lib/supabase";
 const leer = () => { try { return localStorage.getItem("tema"); } catch { return null; } };
 const guardar = (t: string) => { try { localStorage.setItem("tema", t); } catch { /* sin storage */ } };
 
-// Aplica el tema antes de pintar (se inyecta en <head>) para evitar el parpadeo.
-export const SCRIPT_TEMA = `try{var t=localStorage.getItem("tema")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.dataset.theme=t}catch(e){}`;
 
 export default function BarraUsuario() {
   const [tema, setTema] = useState<"light" | "dark">("light");
