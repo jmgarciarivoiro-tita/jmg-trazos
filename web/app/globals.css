@@ -295,3 +295,5 @@ table.tabla { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .tabla th, .tabla td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--borde); }
 .tabla th { color: var(--suave); font-weight: 600; font-size: .8rem; }
 .scroll-x { overflow-x: auto; }
+.mini { background: var(--superficie-2); border-radius: 10px; }
+.mini-txt { position: absolute; left: 6px; bottom: 6px; font-size: .72rem; font-weight: 600; background: var(--superficie); color: var(--texto); padding: 1px 6px; border-radius: 6px; }
