@@ -4,7 +4,8 @@ import "./globals.css";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import Icon from "@/components/Icon";
-import BarraUsuario, { SCRIPT_TEMA } from "@/components/Tema";
+import BarraUsuario from "@/components/Tema";
+import { SCRIPT_RECARGA, SCRIPT_TEMA } from "@/lib/tema";
 
 export const metadata = { title: "Trazos", description: "Seguimiento del desarrollo gráfico infantil" };
 
@@ -13,6 +14,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="es" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: SCRIPT_TEMA }} />
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_RECARGA }} />
       </head>
       <body>
         <header className="top vidrio">
