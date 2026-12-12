@@ -1,4 +1,5 @@
 "use client";
+import Icon from "@/components/Icon";
 import { useEffect, useRef, useState } from "react";
 
 export type Audio = { blob: Blob; mime: string; ext: string; segundos: number };
@@ -71,11 +72,11 @@ export default function Grabador({ onAudio }: { onAudio: (a: Audio | null) => vo
 
   return (
     <div>
-      {!grabando && !url && <button type="button" className="sec" onClick={empezar}>🎙️ Grabar audio</button>}
+      {!grabando && !url && <button type="button" className="sec" onClick={empezar}><Icon n="mic" /> Grabar audio</button>}
       {grabando && (
         <div className="row">
           <span className="rec" /> <b>{mmss}</b>
-          <button type="button" onClick={parar}>⏹ Terminar</button>
+          <button type="button" onClick={parar}><Icon n="stop" /> Terminar</button>
         </div>
       )}
       {url && !grabando && (

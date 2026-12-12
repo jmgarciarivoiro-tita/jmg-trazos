@@ -70,11 +70,19 @@ async function groq(i: LlmInput): Promise<LlmOutput> {
   const effort = Deno.env.get("GROQ_REASONING_EFFORT"); // ej. "none" para Qwen 3.x, si el modelo lo admite
   if (effort) body.reasoning_effort = effort;
 
-  const resp = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+  const pedir = () => fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: `Bearer ${Deno.env.get("GROQ_API_KEY") ?? ""}`, "content-type": "application/json" },
     body: JSON.stringify(body),
   });
+  let resp = await pedir();
+  // Plan gratuito: límite de tokens por minuto. Esperamos lo que indica Groq (máx. 65 s) y reintentamos una vez.
+  if (resp.status === 429) {
+    const txt = await resp.text();
+    const seg = Number(resp.headers.get("retry-after")) || Number(txt.match(/try again in ([\d.]+)s/)?.[1]) || 60;
+    await new Promise((ok) => setTimeout(ok, Math.min(65, Math.ceil(seg) + 1) * 1000));
+    resp = await pedir();
+  }
   if (!resp.ok) throw new Error(`Groq ${resp.status}: ${await resp.text()}`);
   const data = await resp.json();
   const args = data.choices?.[0]?.message?.tool_calls?.[0]?.function?.arguments;
