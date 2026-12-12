@@ -5,6 +5,7 @@
 // Al modelo NO se le manda el nombre del chico: solo la edad, el contexto y el relato.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { buildTool, type Etapa, PROMPT_VERSION, systemPrompt, userText } from "./prompt.ts";
+import { evaluarKoppitz, type KoppitzItem } from "./koppitz.ts";
 import { analizar, transcribir } from "./llm.ts";
 
 const CORS = {
@@ -25,6 +26,15 @@ function edadMeses(nac: string, al: string): number {
   let m = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + (b.getUTCMonth() - a.getUTCMonth());
   if (b.getUTCDate() < a.getUTCDate()) m -= 1;
   return Math.max(0, m);
+}
+
+// Mes de la etiqueta -> fecha (día 15). Sin año: el más reciente que no sea posterior a la fecha cargada.
+function fechaDesdeEtiqueta(fechaCargada: string, mes: number, anio: number | null): string | null {
+  if (!(mes >= 1 && mes <= 12)) return null;
+  const ref = new Date(fechaCargada + "T00:00:00Z");
+  let y = anio ?? ref.getUTCFullYear();
+  if (!anio && (mes - 1 > ref.getUTCMonth())) y -= 1;
+  return `${y}-${String(mes).padStart(2, "0")}-15`;
 }
 
 function comparar(estimada: string, esperadas: Etapa[], rubrica: Etapa[], confianza: number) {
@@ -55,7 +65,7 @@ Deno.serve(async (req) => {
     });
     const { data: dibujo, error } = await userDb
       .from("dibujos")
-      .select("id, fecha_dibujo, contexto, consigna, relato, relato_origen, audio_path, storage_path, ninos(fecha_nacimiento)")
+      .select("id, fecha_dibujo, contexto, consigna, relato, relato_origen, audio_path, storage_path, protocolo_estandar, ayuda_adulto, material_provisto, tipo_produccion, fecha_desde_etiqueta, ninos(fecha_nacimiento, sexo)")
       .eq("id", dibujoId)
       .single();
     if (error || !dibujo) return json({ error: "Dibujo no encontrado o sin acceso" }, 404);
@@ -64,10 +74,15 @@ Deno.serve(async (req) => {
 
     // deno-lint-ignore no-explicit-any
     const nac = (dibujo as any).ninos.fecha_nacimiento as string;
-    const edad = edadMeses(nac, dibujo.fecha_dibujo);
+    // deno-lint-ignore no-explicit-any
+    const sexo = ((dibujo as any).ninos.sexo ?? null) as "F" | "M" | null;
+    let fechaDibujo: string = dibujo.fecha_dibujo;
+    let edad = edadMeses(nac, fechaDibujo);
 
     const { data: rubrica } = await admin.from("rubrica_etapas").select("*").order("orden");
     const etapas = (rubrica ?? []) as Etapa[];
+    const { data: kItems } = await admin.from("koppitz_items").select("*");
+    const koppitzItems = (kItems ?? []) as KoppitzItem[];
 
     const { data: file, error: dlErr } = await admin.storage.from("dibujos").download(dibujo.storage_path);
     if (dlErr || !file) throw new Error("No se pudo descargar la imagen: " + dlErr?.message);
@@ -83,26 +98,56 @@ Deno.serve(async (req) => {
       await admin.from("dibujos").update({ relato: relato || null, relato_origen: "audio" }).eq("id", dibujoId);
     }
 
-    const tool = buildTool(etapas.map((e) => e.codigo));
-    const { provider, modelo: modeloId, result: r } = await analizar({
+    const tool = buildTool(etapas.map((e) => e.codigo), [...new Set(koppitzItems.map((k) => k.codigo))]);
+    const correr = (edadMeses: number) => analizar({
       system: systemPrompt(etapas),
-      text: userText({ edadMeses: edad, contexto: dibujo.contexto, consigna: dibujo.consigna, relato }),
+      text: userText({
+        edadMeses, contexto: dibujo.contexto, consigna: dibujo.consigna, relato,
+        protocolo: dibujo.protocolo_estandar, ayuda: dibujo.ayuda_adulto, material: dibujo.material_provisto,
+        tipo: dibujo.tipo_produccion,
+      }),
       imageB64: b64,
       mediaType,
       tool,
     });
+    let { provider, modelo: modeloId, result: r } = await correr(edad);
+
+    // Fecha desde la etiqueta del jardín ("NOVIEMBRE: ..."): corrige la fecha y, si cambia la edad, re-analiza.
+    if (dibujo.fecha_desde_etiqueta && r.etiqueta?.mes) {
+      const nueva = fechaDesdeEtiqueta(fechaDibujo, Number(r.etiqueta.mes), r.etiqueta.anio ? Number(r.etiqueta.anio) : null);
+      if (nueva && nueva !== fechaDibujo) {
+        fechaDibujo = nueva;
+        await admin.from("dibujos").update({ fecha_dibujo: fechaDibujo }).eq("id", dibujoId);
+        const nuevaEdad = edadMeses(nac, fechaDibujo);
+        if (nuevaEdad !== edad) {
+          edad = nuevaEdad;
+          ({ provider, modelo: modeloId, result: r } = await correr(edad));
+        }
+      }
+    }
+
     const modelo = `${provider}:${modeloId}`;
-    if (!r.etapa_estimada || !etapas.some((e) => e.codigo === r.etapa_estimada)) {
+    if (r.etapa_estimada === "no_aplica") r.etapa_estimada = null;
+    if (r.etapa_estimada && !etapas.some((e) => e.codigo === r.etapa_estimada)) {
       throw new Error("Etapa inválida devuelta por el modelo: " + r.etapa_estimada);
     }
+    await admin.from("dibujos").update({
+      tipo_detectado: r.tipo_detectado ?? null,
+      etiqueta_texto: r.etiqueta?.texto || null,
+    }).eq("id", dibujoId);
     const conf = Math.min(1, Math.max(0, Number(r.confianza) || 0));
     r.confianza = Math.round(conf * 100) / 100;
 
     const esperadas = etapas.filter((e) => edad >= e.edad_min_meses && edad <= e.edad_max_meses);
-    const comparacion = comparar(r.etapa_estimada, esperadas, etapas, r.confianza);
+    const comparacion = dibujo.ayuda_adulto === "mucha" || !r.etapa_estimada
+      ? "indeterminado"
+      : comparar(r.etapa_estimada, esperadas, etapas, r.confianza);
+    const koppitz = r.figura_humana?.presente && r.etapa_estimada
+      ? evaluarKoppitz(koppitzItems, edad, sexo, r.figura_humana.koppitz_presentes ?? [], dibujo.protocolo_estandar)
+      : null;
     const puntaje = r.figura_humana?.presente ? (r.figura_humana.detalles?.length ?? 0) : null;
 
-    const { sugerencias_estimulo, descripcion, etapa_estimada, confianza, ...indicadores } = r;
+    const { sugerencias_estimulo, descripcion, etapa_estimada, confianza, estado_situacion, ...indicadores } = r;
     const { data: analisis, error: insErr } = await admin.from("analisis").insert({
       dibujo_id: dibujoId,
       modelo,
@@ -116,6 +161,9 @@ Deno.serve(async (req) => {
       descripcion,
       indicadores,
       sugerencias: sugerencias_estimulo ?? [],
+      estado_situacion: estado_situacion ?? {},
+      koppitz,
+      tipo_produccion: dibujo.tipo_produccion === "auto" ? (r.tipo_detectado ?? null) : dibujo.tipo_produccion,
     }).select().single();
     if (insErr) throw insErr;
 

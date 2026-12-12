@@ -79,16 +79,16 @@ function CrearFamilia({ onOk }: { onOk: () => void }) {
 }
 
 function AltaNino({ familiaId, onOk, onError }: { familiaId: string; onOk: () => void; onError: (e: string | null) => void }) {
-  const vacio = { nombre: "", apodo: "", fecha_nacimiento: "", jardin: "", sala: "" };
+  const vacio = { nombre: "", apodo: "", fecha_nacimiento: "", jardin: "", sala: "", sexo: "" };
   const [f, setF] = useState(vacio);
-  const set = (k: keyof typeof vacio) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
+  const set = (k: keyof typeof vacio) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
 
   async function guardar(e: React.FormEvent) {
     e.preventDefault();
     onError(null);
     const { error } = await supabase.from("ninos").insert({
       familia_id: familiaId, nombre: f.nombre, apodo: f.apodo || null,
-      fecha_nacimiento: f.fecha_nacimiento, jardin: f.jardin || null, sala: f.sala || null,
+      fecha_nacimiento: f.fecha_nacimiento, jardin: f.jardin || null, sala: f.sala || null, sexo: f.sexo || null,
     });
     if (error) onError(error.message); else { setF(vacio); onOk(); }
   }
@@ -101,6 +101,10 @@ function AltaNino({ familiaId, onOk, onError }: { familiaId: string; onOk: () =>
         <div><label>Fecha de nacimiento *</label><input type="date" required value={f.fecha_nacimiento} onChange={set("fecha_nacimiento")} /></div>
         <div><label>Jardín / escuela</label><input value={f.jardin} onChange={set("jardin")} /></div>
         <div><label>Sala / grado</label><input value={f.sala} onChange={set("sala")} /></div>
+        <div><label>Sexo (para normas de Koppitz)</label>
+          <select value={f.sexo} onChange={set("sexo")}>
+            <option value="">Prefiero no cargar</option><option value="F">Nena</option><option value="M">Varón</option>
+          </select></div>
       </div>
       <div style={{ marginTop: 12 }}><button>Dar de alta</button></div>
     </form>

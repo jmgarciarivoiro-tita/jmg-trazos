@@ -27,7 +27,7 @@ async function anthropic(i: LlmInput): Promise<LlmOutput> {
     },
     body: JSON.stringify({
       model: modelo,
-      max_tokens: 2000,
+      max_tokens: 4000,
       system: i.system,
       tools: [i.tool],
       tool_choice: { type: "tool", name: i.tool.name },
@@ -49,10 +49,10 @@ async function anthropic(i: LlmInput): Promise<LlmOutput> {
 
 // Groq expone una API compatible con OpenAI: imagen como data URI y tools tipo "function".
 async function groq(i: LlmInput): Promise<LlmOutput> {
-  const modelo = Deno.env.get("GROQ_MODEL") ?? "qwen/qwen3.6-27b";
+  const modelo = Deno.env.get("GROQ_MODEL") ?? "qwen/qwen3.8-27b";
   const body: Record<string, unknown> = {
     model: modelo,
-    max_completion_tokens: 2000,
+    max_completion_tokens: 4000,
     temperature: 0.2,
     messages: [
       { role: "system", content: i.system },
