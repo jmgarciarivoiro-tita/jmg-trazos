@@ -4,7 +4,7 @@
 // (Groq o Anthropic, ver llm.ts) con salida estructurada, 4) compara la etapa con lo esperable por edad, 5) guarda en analisis.
 // Al modelo NO se le manda el nombre del chico: solo la edad, el contexto y el relato.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { buildTool, type Etapa, PROMPT_VERSION, systemPrompt, userText } from "./prompt.ts";
+import { buildTool, type Etapa, etapasRelevantes, PROMPT_VERSION, systemPrompt, userText } from "./prompt.ts";
 import { evaluarKoppitz, type KoppitzItem } from "./koppitz.ts";
 import { analizar, transcribir } from "./llm.ts";
 
@@ -99,7 +99,7 @@ Deno.serve(async (req) => {
       await admin.from("dibujos").update({ relato: relato || null, relato_origen: "audio" }).eq("id", dibujoId);
     }
 
-    const tool = buildTool(etapas.map((e) => e.codigo), [...new Set(koppitzItems.map((k) => k.codigo))]);
+    const tool = buildTool(etapasRelevantes(etapas, edad).map((e) => e.codigo), [...new Set(koppitzItems.map((k) => k.codigo))]);
     // Si la fecha puede venir de la etiqueta, le pasamos al modelo la edad para cada uno de los últimos 12 meses:
     // así valora con la edad correcta en una sola llamada (sin re-analizar y sin gastar el doble de tokens).
     const edadesPorMes = dibujo.fecha_desde_etiqueta
@@ -113,7 +113,7 @@ Deno.serve(async (req) => {
       : undefined;
 
     const correr = (edadMeses: number) => analizar({
-      system: systemPrompt(etapas),
+      system: systemPrompt(etapas, edadMeses),
       text: userText({
         edadMeses, contexto: dibujo.contexto, consigna: dibujo.consigna, relato,
         protocolo: dibujo.protocolo_estandar, ayuda: dibujo.ayuda_adulto, material: dibujo.material_provisto,
