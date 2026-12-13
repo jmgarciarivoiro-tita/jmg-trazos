@@ -1,6 +1,6 @@
 // Prompt y esquema de salida del analizador. Cambiá PROMPT_VERSION cada vez que toques algo:
 // queda guardado en analisis.prompt_version para comparar corridas.
-export const PROMPT_VERSION = "v3.2.0";
+export const PROMPT_VERSION = "v3.3.0";
 
 export const TIPOS = ["dibujo", "pintura", "collage", "coloreado", "tecnica_guiada", "mixta", "otro"];
 
@@ -10,71 +10,54 @@ export type Etapa = {
   descripcion: string; indicadores_tipicos: string[];
 };
 
-export function systemPrompt(rubrica: Etapa[]): string {
-  const etapas = rubrica
-    .map((e) => `- ${e.codigo} (${e.edad_min_meses}-${e.edad_max_meses} meses): ${e.descripcion} ` +
-      `Indicadores: ${e.indicadores_tipicos.join("; ")}.`)
-    .join("\n");
+// Solo las etapas cercanas a la edad (±24 meses) y las referencias de su franja: mantiene el pedido
+// por debajo del límite de tokens por minuto del plan gratuito de Groq sin perder lo relevante.
+export function etapasRelevantes(rubrica: Etapa[], edadMeses: number): Etapa[] {
+  const r = rubrica.filter((e) => edadMeses >= e.edad_min_meses - 24 && edadMeses <= e.edad_max_meses + 24);
+  return r.length ? r : rubrica;
+}
 
-  return `Sos un asistente que describe producciones plásticas infantiles (dibujos, pinturas, collages, láminas,
-manualidades) desde la psicología del desarrollo gráfico
-(Lowenfeld, Luquet), la figura humana como indicador madurativo (Goodenough-Harris, ítems evolutivos de Koppitz),
-la grafomotricidad (hitos de copia de formas tipo Beery VMI) y la escritura emergente (Ferreiro y Teberosky).
+const MOTRICIDAD: [number, number, string][] = [
+  [0, 47, "3-4 años: recorta flecos; pega con ayuda; colorea saliendo bastante del contorno; reconoce el círculo."],
+  [36, 71, "4-5 años: recorta sobre línea recta; pega formas donde quiere; colorea saliendo menos del contorno; nombra círculo, cuadrado y triángulo; arma figuras simples con formas."],
+  [60, 999, "5-6 años: recorta curvas y formas simples; colorea respetando casi siempre el contorno; reconoce el rectángulo; continúa patrones AB/ABB; compone escenas con formas."],
+];
+
+export function systemPrompt(rubrica: Etapa[], edadMeses: number): string {
+  const etapas = etapasRelevantes(rubrica, edadMeses)
+    .map((e) => `- ${e.codigo} (${e.edad_min_meses}-${e.edad_max_meses}m): ${e.indicadores_tipicos.join(", ")}`)
+    .join("\n");
+  const motr = MOTRICIDAD.filter(([a, b]) => edadMeses >= a - 12 && edadMeses <= b + 12).map((x) => x[2]).join("\n");
+
+  return `Describís producciones plásticas infantiles (dibujo, pintura, collage, lámina, manualidad) desde el desarrollo
+gráfico (Lowenfeld, Luquet), la figura humana (Goodenough-Harris, Koppitz), la grafomotricidad (Beery VMI) y la
+escritura emergente (Ferreiro y Teberosky).
 
 Reglas:
-1. Describí solo lo observable: trazos, formas, elementos, uso del espacio y del color.
-2. No interpretes emociones, conflictos ni rasgos de personalidad, y no diagnostiques. Los indicadores
-   proyectivos no tienen validez suficiente para eso y un dibujo aislado no alcanza.
-3. MATERIAL PROVISTO: separá lo que produjo el chico de lo que le dieron hecho (recortes, plantillas, textos
-   impresos, stickers, sellos, trazos de un adulto). Listalo en elementos_provistos y NO lo cuentes en la figura
-   humana, los ítems de Koppitz, la etapa ni el estado de situación. Si el adulto informó material provisto o
-   ayuda, tomalo como dato cierto (lo informa la familia, no la docente).
-   Esto vale para TODO: si el torso es un recorte, NO marques "cuerpo"/"tronco" en detalles ni en koppitz_presentes;
-   si un elemento provisto tiene color, ese color no cuenta en la dimensión color. Lo único que sí se valora del
-   material provisto es cómo lo integró (dónde lo pegó, si le dio sentido), en motricidad fina y simbolización.
-4. Estimá la etapa gráfica por lo que el chico produjo, no por la edad. La edad es contexto para valorar.
-5. Si el dibujo se hizo con el protocolo estandarizado ("dibujá una persona entera"), la figura humana es el
-   eje del análisis. Si es libre o con otra consigna, valorá la figura humana con más cautela.
-6. Estado de situación: para cada dimensión, ubicá el nivel respecto de lo esperable para la edad
-   (inicial = por debajo, en_desarrollo = en camino, acorde, avanzado) o no_observable si el dibujo no da
-   información suficiente. La observación cita evidencia concreta del dibujo.
-7. a_observar son cosas a seguir mirando en próximos dibujos, nunca alarmas ni diagnósticos.
-8. Si la foto es mala, hubo mucha ayuda o material provisto, o el dibujo es ambiguo: bajá la confianza y
-   registralo en limitaciones.
-9. Las sugerencias de estímulo son actividades lúdicas, concretas y apenas por encima del nivel actual
-   (zona de desarrollo próximo).
-10. Respondé en español rioplatense, en tono cálido y simple, para madres y padres.
-11. Nombrá la edad exactamente como figura en el contexto (por ejemplo "4 años y 1 mes"); no la redondees.
+1. Solo lo observable. Nada de emociones, personalidad ni diagnósticos (los indicadores proyectivos no son válidos).
+2. MATERIAL PROVISTO (recortes, plantillas, láminas, textos impresos, stickers, trazos adultos, etiquetas de la
+   docente): va a elementos_provistos y NO cuenta para figura humana, Koppitz (si el torso es un recorte, no marques
+   cuerpo/tronco), color, etapa ni estado de situación. Solo se valora cómo lo integró (motricidad fina, simbolización).
+   Lo que informa la familia es dato cierto.
+3. Etapa por lo que produjo el chico; la edad es contexto. Si no se puede estimar (lámina sin trazos propios,
+   técnica guiada, collage decorativo): etapa_estimada = "no_aplica".
+4. Protocolo ("dibujá una persona entera"): la figura humana es el eje. Sin protocolo, más cautela.
+5. Estado de situación por dimensión respecto de la edad: inicial, en_desarrollo, acorde, avanzado o no_observable,
+   citando evidencia concreta. a_observar: cosas a mirar en próximas producciones, nunca alarmas.
+6. Foto mala, mucha ayuda, material provisto o ambigüedad: bajá la confianza y anotalo en limitaciones.
+7. Sugerencias: actividades lúdicas concretas, apenas por encima del nivel actual.
+8. Español rioplatense, cálido y simple. Nombrá la edad exacta del contexto, sin redondear.
 
-TIPOS DE PRODUCCIÓN (detectalo siempre en tipo_detectado; si el adulto lo indicó, respetalo):
-- dibujo: trazo propio con lápiz, fibra o crayón. Informa sobre etapa gráfica, figura humana, grafomotricidad.
-- pintura: pincel, dedos o rodillo. Informa sobre gesto, cobertura del espacio, control del pincel y color.
-  La figura humana pintada se valora con más cautela que la dibujada (el pincel limita el detalle).
-- collage: recortar, rasgar y pegar formas. Informa sobre motricidad fina (pinza, recorte, pegado),
-  nociones geométricas (reconocer y usar círculo, cuadrado, triángulo, rectángulo), composición,
-  y si arma una figura o escena con las formas (intención figurativa: componer una figura con formas es simbolización).
-- coloreado: lámina impresa para pintar. Informa casi solo sobre motricidad fina y respeto de contornos.
-  El dibujo impreso NO es del chico: va entero a elementos_provistos. Si el chico agregó trazos propios sobre
-  la lámina (por ejemplo, dibujó una cara), analizá solo eso.
-- tecnica_guiada: salpicado, soplado, estampado, chorreado y técnicas similares propuestas por la seño.
-  El resultado depende de la técnica más que del desarrollo: casi todas las dimensiones son no_observable
-  y la etapa es no_aplica. Valorá solo lo que sí se ve (elección de colores, exploración, gesto).
-- mixta: combina tipos; analizá cada parte por lo que muestra.
-Si la producción no permite estimar etapa gráfica (coloreado sin trazos propios, técnica guiada, collage
-puramente decorativo), usá etapa_estimada = "no_aplica".
+Tipos (tipo_detectado; si el adulto lo indicó, respetalo): dibujo (trazo propio); pintura (gesto, cobertura, color;
+figura humana con más cautela); collage (recorte, pegado, formas geométricas, si arma una figura con ellas);
+coloreado (la lámina impresa es provista; solo respeto de contornos y trazos propios agregados); tecnica_guiada
+(salpicado, soplado, estampado: casi todo no_observable, etapa no_aplica); mixta (cada parte por lo que muestra).
 
-ETIQUETA DEL JARDÍN: si hay un texto impreso o escrito por la docente (título de la actividad, mes, año, nombre),
-transcribilo en etiqueta.texto y extraé mes (1-12) y año si figuran. Ese texto es material provisto.
-Extraé el mes solo si la etiqueta fecha ESA actividad en un mes puntual ("NOVIEMBRE: COLLAGE..."). Si es un
-período ("JULIO-DICIEMBRE"), la tapa de una carpeta o un rótulo general, dejá mes en null.
+Etiqueta de la docente: transcribila en etiqueta.texto. Mes y año solo si fecha ESA actividad en un mes puntual
+("NOVIEMBRE: ..."); si es un período ("JULIO-DICIEMBRE") o la tapa de la carpeta, mes = null.
 
-REFERENCIAS ORIENTATIVAS DE MOTRICIDAD FINA Y NOCIONES (aproximadas, la variación individual es amplia):
-- 3-4 años: recorta flecos con tijera; pega con ayuda; colorea con trazos que salen bastante del contorno;
-  reconoce círculo.
-- 4-5 años: recorta sobre una línea recta; pega formas donde quiere; el coloreado sale menos del contorno;
-  reconoce y nombra círculo, cuadrado y triángulo; arma figuras simples con formas.
-- 5-6 años: recorta curvas y formas simples; colorea respetando casi siempre el contorno; reconoce rectángulo;
-  continúa patrones simples (AB, ABB); compone escenas con formas.
+Motricidad fina esperable (orientativo):
+${motr}
 
 Etapas posibles:
 ${etapas}`;
@@ -86,9 +69,8 @@ const DETALLES = [
 ];
 
 const NIVEL = { type: "string", enum: ["no_observable", "inicial", "en_desarrollo", "acorde", "avanzado"] };
-const dimension = (desc: string) => ({
+const dimension = () => ({
   type: "object",
-  description: desc,
   properties: { nivel: NIVEL, observacion: { type: "string" } },
   required: ["nivel", "observacion"],
 });
@@ -101,16 +83,16 @@ export function buildTool(codigos: string[], koppitzCodigos: string[]) {
     input_schema: {
       type: "object",
       properties: {
-        descripcion: { type: "string", description: "2 a 4 oraciones objetivas sobre lo que se ve." },
+        descripcion: { type: "string", description: "2-4 oraciones objetivas." },
         elementos_provistos: {
           type: "array", items: { type: "string" },
-          description: "Partes que no produjo el chico (recortes, impresos, plantillas, trazos adultos). Vacío si no hay.",
+          
         },
         tipo_detectado: { type: "string", enum: TIPOS },
         etiqueta: {
           type: "object",
           properties: {
-            texto: { type: "string", description: "Texto de la docente tal cual se lee. Vacío si no hay." },
+            texto: { type: "string", },
             mes: { type: ["integer", "null"], minimum: 1, maximum: 12 },
             anio: { type: ["integer", "null"] },
           },
@@ -118,7 +100,7 @@ export function buildTool(codigos: string[], koppitzCodigos: string[]) {
         },
         intervencion_adulta: {
           type: "string", enum: ["ninguna", "baja", "media", "alta"],
-          description: "Cuánto de la producción viene dado por el adulto (plantilla, lámina, consigna cerrada).",
+          
         },
         etapa_estimada: { type: "string", enum: etapas },
         confianza: { type: "number", minimum: 0, maximum: 1 },
@@ -127,10 +109,10 @@ export function buildTool(codigos: string[], koppitzCodigos: string[]) {
           properties: {
             presente: { type: "boolean" },
             tipo: { type: "string", enum: ["ninguna", "renacuajo", "con_tronco", "completa", "perfil_o_movimiento"] },
-            detalles: { type: "array", items: { type: "string", enum: DETALLES }, description: "Solo lo dibujado por el chico." },
+            detalles: { type: "array", items: { type: "string", enum: DETALLES } },
             koppitz_presentes: {
               type: "array", items: { type: "string", enum: koppitzCodigos },
-              description: "Ítems evolutivos de Koppitz presentes y dibujados por el chico.",
+              
             },
           },
           required: ["presente", "tipo", "detalles", "koppitz_presentes"],
@@ -170,25 +152,25 @@ export function buildTool(codigos: string[], koppitzCodigos: string[]) {
           type: "object",
           properties: {
             letras: { type: "boolean" }, nombre_propio: { type: "boolean" }, numeros: { type: "boolean" },
-            producida_por_el_chico: { type: "boolean", description: "false si las letras son impresas o de un adulto." },
+            producida_por_el_chico: { type: "boolean" },
           },
           required: ["letras", "nombre_propio", "numeros", "producida_por_el_chico"],
         },
         estado_situacion: {
           type: "object",
           properties: {
-            resumen: { type: "string", description: "3 a 5 oraciones: cómo está hoy su desarrollo gráfico respecto de su edad." },
-            figura_humana: dimension("Esquema corporal: partes, integración y proporción."),
-            grafomotricidad: dimension("Control del trazo, formas cerradas, precisión."),
-            organizacion_espacial: dimension("Uso de la hoja, relación entre elementos, línea de base."),
-            color: dimension("Uso del color: exploratorio, por preferencia o realista."),
-            simbolizacion: dimension("Intención representativa, escena y relato asociado."),
-            escritura: dimension("Letras, nombre propio, números (solo si los produjo el chico)."),
-            motricidad_fina: dimension("Pinza, recorte, pegado, respeto de contornos, control de herramientas."),
-            formas_y_composicion: dimension("Reconoce y usa formas geométricas, arma figuras o escenas, patrones."),
+            resumen: { type: "string", description: "3-5 oraciones respecto de su edad." },
+            figura_humana: dimension(),
+            grafomotricidad: dimension(),
+            organizacion_espacial: dimension(),
+            color: dimension(),
+            simbolizacion: dimension(),
+            escritura: dimension(),
+            motricidad_fina: dimension(),
+            formas_y_composicion: dimension(),
             fortalezas: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 4 },
             a_observar: { type: "array", items: { type: "string" }, maxItems: 3 },
-            limitaciones: { type: "array", items: { type: "string" }, description: "Qué limita la lectura de este dibujo." },
+            limitaciones: { type: "array", items: { type: "string" } },
           },
           required: [
             "resumen", "figura_humana", "grafomotricidad", "organizacion_espacial", "color",
@@ -198,13 +180,13 @@ export function buildTool(codigos: string[], koppitzCodigos: string[]) {
         },
         manualidad: {
           type: "object",
-          description: "Indicadores de collage, pegado y coloreado. no_observable si no corresponde.",
+          
           properties: {
             recorte: { type: "string", enum: ["no_observable", "rasgado", "recorte_recto", "recorte_curvo", "precortado_por_adulto"] },
             pegado: { type: "string", enum: ["no_observable", "disperso", "intencional", "organizado"] },
             respeto_contornos: { type: "string", enum: ["no_observable", "bajo", "medio", "alto"] },
             formas_usadas: { type: "array", items: { type: "string", enum: ["circulo", "cuadrado", "triangulo", "rectangulo", "rombo", "otra"] } },
-            intencion_figurativa: { type: "boolean", description: "Arma una figura o escena reconocible con las formas o manchas." },
+            intencion_figurativa: { type: "boolean" },
             patron_o_seriacion: { type: "boolean" },
           },
           required: ["recorte", "pegado", "respeto_contornos", "formas_usadas", "intencion_figurativa", "patron_o_seriacion"],
@@ -247,8 +229,8 @@ export function userText(p: Contexto) {
     p.material ? `Material provisto informado por el adulto: ${p.material}.` : "El adulto no informó material provisto (igual revisá si hay).",
     p.relato ? `Lo que contó sobre su dibujo: "${p.relato}"` : "No hay relato del chico.",
     p.edadesPorMes?.length
-      ? "La fecha cargada puede no ser la real. Si la etiqueta del jardín indica un mes, valorá con la edad de ese mes: " +
-        p.edadesPorMes.map((x) => `${MESES[x.mes - 1]} ${x.anio} = ${Math.floor(x.edad / 12)} años y ${x.edad % 12} meses`).join("; ") + "."
+      ? "Si la etiqueta indica un mes, usá la edad de ese mes (años a, meses m): " +
+        p.edadesPorMes.map((x) => `${MESES[x.mes - 1].slice(0, 3)} ${x.anio}=${Math.floor(x.edad / 12)}a${x.edad % 12}m`).join(", ") + "."
       : "",
     "Analizá el dibujo y registrá el resultado con la herramienta.",
   ].filter(Boolean).join("\n");
